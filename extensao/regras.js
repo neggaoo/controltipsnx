@@ -16,7 +16,7 @@ export const ROTA_STAKE_RETIRADAS = "^(/[a-z]{2}(-[a-z]{2})?)?/transactions/with
 export const ROTA_STAKE_BONUS = "^(/[a-z]{2}(-[a-z]{2})?)?/transactions/(?!deposits/?$|withdrawals/?$)[a-z-]+/?$";
 export const rotaPermitida = (passo, caminho) => !!passo?.rota && new RegExp(passo.rota, "i").test(caminho);
 export const RE_SITE_LUMOS = /(^|\.)(auge\.bet|jogai\.bet)$/i;
-export const ABAS_AUTORIZADAS = [{ casa: /(^|\.)stake\./i, passos: [{ aba: "Ativo", rota: ROTA_STAKE_ATIVO }, { aba: "Definido", maisAntigas: true, rota: ROTA_STAKE_DEFINIDO, caminho: "/my-bets/sports/settled", avisarSe: "Ativo" }, { aba: "Depósitos" }, { aba: "Retiradas", rota: ROTA_STAKE_RETIRADAS, caminho: "/transactions/withdrawals", avisarSe: "Depósitos", falta: "os saques não foram lidos (o saldo pode cair sem explicação)" }], lerAntesAmostra: { rota: ROTA_STAKE_BONUS, aba: "Bônus" } }, { casa: /(^|\.)duel\./i, url: /[?&]bt-path=(\/|%2F)bets/i, quadros: true, passos: [{ aba: "Open", quadros: true, paginar: true }, { aba: "All", quadros: true, seQuadroOk: true, paginar: true }] }, { casa: /(^|\.)duel\./i, abas: [], pronto: /^Transactions$[\s\S]*^Time$(?:\n+[^\n]+){1,2}\n+\$[\d,]+\.\d{2}$/m }, { casa: RE_SITE_LUMOS, url: /\/sportsbook\/bets\/?(?:[?#]|$)/i, abas: [], esperarRede: "betby:apostas", betbyDireto: true }, { casa: RE_SITE_LUMOS, url: /\/transactions?\/?(?:[?#]|$)/i, abas: [], esperarRede: "augebet:transacoes", redeMinimo: 1 }, { casa: RE_SITE_LUMOS, abas: [] }, { casa: /(^|\.)oddsturbo\.com$/i, lerAntes: true, passos: [{ aba: "Em Aberto" }, { aba: "Resolvidas", abrirResolvidas: true }] }, { casa: /(^|\.)p2p\.me$/i, url: /\/transactions\/?(?:[?#]|$)/i, abas: [], pronto: /^ID:\s?\d+$/m }, { casa: /(^|\.)p2p\.me$/i, abas: [] }, { casa: /(^|\.)1win\./i, conteudo: ({ titulo = "", texto = "" }) => (texto.match(/^Aposta\s*(?:\n\s*)?\/\s*(?:\n\s*)?(Possível vitória|Ganhos)\s*$/gim) ?? []).length >= 2 && /^USDC[  ]\d/m.test(texto) || /^Histórico de apostas$/im.test(texto) && (/^Histórico de transações$/im.test(texto) || /\bUSDC\b/.test(texto)) && (/\b1win\b/i.test(titulo) || /\b1win\b/i.test(texto) || /^Histórico de transações$/im.test(texto) && /\bUSDC\b/.test(texto)), lerAntes: true, naoSelecionavel: /^USDC\s+[\d.]*\d,\d{2}$/, moedaTopo: "USDC", esperarTopo: true, esperarRede: "1win:apostas", passos: [{ abrir: "Histórico de transações", opcional: true }, { aba: "Depósitos", noDialogo: true }, { aba: "Saques", noDialogo: true }, { fechar: true }], cupom: "Cupom de apostas" }, { casa: /(^|\.)roobet\./i, umaVezPorSite: true, passos: [{ abrir: "History", tituloExato: true, exigir: ["Deposits", "Withdrawals"] }, { aba: "Deposits", noDialogo: true, paginar: true }, { aba: "Withdrawals", noDialogo: true, paginar: true }, { aba: "Bets", noDialogo: true, paginar: true, detalhes: true }, { fechar: true }] }];
+export const ABAS_AUTORIZADAS = [{ casa: /(^|\.)stake\./i, passos: [{ aba: "Ativo", rota: ROTA_STAKE_ATIVO }, { aba: "Definido", maisAntigas: true, rota: ROTA_STAKE_DEFINIDO, caminho: "/my-bets/sports/settled", avisarSe: "Ativo" }, { aba: "Depósitos" }, { aba: "Retiradas", rota: ROTA_STAKE_RETIRADAS, caminho: "/transactions/withdrawals", avisarSe: "Depósitos", falta: "os saques não foram lidos (o saldo pode cair sem explicação)" }], lerAntesAmostra: { rota: ROTA_STAKE_BONUS, aba: "Bônus" } }, { casa: /(^|\.)duel\./i, url: /[?&]bt-path=(\/|%2F)bets/i, quadros: true, passos: [{ aba: "Open", quadros: true, paginar: true }, { aba: "All", quadros: true, seQuadroOk: true, paginar: true }] }, { casa: /(^|\.)duel\./i, abas: [], pronto: /^Transactions$[\s\S]*^Time$(?:\n+[^\n]+){1,2}\n+\$[\d,]+\.\d{2}$/m }, { casa: RE_SITE_LUMOS, url: /\/sportsbook\/bets\/?(?:[?#]|$)/i, abas: [], esperarRede: "betby:apostas", betbyDireto: true }, { casa: RE_SITE_LUMOS, url: /\/transactions?\/?(?:[?#]|$)/i, abas: [], esperarRede: "augebet:transacoes", redeMinimo: 1 }, { casa: RE_SITE_LUMOS, abas: [] }, { casa: /(^|\.)oddsturbo\.com$/i, umaVezPorCaminho: /^\/minhas-apostas\/?$/i, nomeCaminho: "Minhas Apostas", lerAntes: true, passos: [{ aba: "Em Aberto" }, { aba: "Resolvidas", abrirResolvidas: true }] }, { casa: /(^|\.)p2p\.me$/i, url: /\/transactions\/?(?:[?#]|$)/i, abas: [], pronto: /^ID:\s?\d+$/m }, { casa: /(^|\.)p2p\.me$/i, abas: [] }, { casa: /(^|\.)1win\./i, conteudo: ({ titulo = "", texto = "" }) => (texto.match(/^Aposta\s*(?:\n\s*)?\/\s*(?:\n\s*)?(Possível vitória|Ganhos)\s*$/gim) ?? []).length >= 2 && /^USDC[  ]\d/m.test(texto) || /^Histórico de apostas$/im.test(texto) && (/^Histórico de transações$/im.test(texto) || /\bUSDC\b/.test(texto)) && (/\b1win\b/i.test(titulo) || /\b1win\b/i.test(texto) || /^Histórico de transações$/im.test(texto) && /\bUSDC\b/.test(texto)), lerAntes: true, naoSelecionavel: /^USDC\s+[\d.]*\d,\d{2}$/, moedaTopo: "USDC", esperarTopo: true, esperarRede: "1win:apostas", passos: [{ abrir: "Histórico de transações", opcional: true }, { aba: "Depósitos", noDialogo: true }, { aba: "Saques", noDialogo: true }, { fechar: true }], cupom: "Cupom de apostas" }, { casa: /(^|\.)roobet\./i, umaVezPorSite: true, passos: [{ abrir: "History", tituloExato: true, exigir: ["Deposits", "Withdrawals"] }, { aba: "Deposits", noDialogo: true, paginar: true }, { aba: "Withdrawals", noDialogo: true, paginar: true }, { aba: "Bets", noDialogo: true, paginar: true, detalhes: true }, { fechar: true }] }];
 const RE_DATA_ROOBET = /^(\d{2})\/(\d{2})\/(\d{2}) (\d{1,2}):(\d{2}) ?(am|pm)$/i;
 const RE_LUCRO_ROOBET = /^(-)?\s*\$([\d,]+\.\d{2})$/;
 export function chaveLinhaRoobet(celulas) {
@@ -122,6 +122,7 @@ export function planejarLeitura(paginas, pular = []) {
   const ehTx = (u) => /\/transactions\//.test(u.pathname);
   const duelComTx = new Set(paginas.map(url).filter((u) => u && ehDuel(u) && ehTx(u)).map((u) => u.origin));
   const sitesSemLeitor = /* @__PURE__ */ new Set();
+  const caminhosLidos = /* @__PURE__ */ new Set();
   for (const p of paginas) {
     const u = url(p);
     if (!u) {
@@ -130,7 +131,12 @@ export function planejarLeitura(paginas, pular = []) {
     }
     if (pularSet.has(p.url) && !leitorDoSite(p.url)) puladas.push({ ...p, motivo: "não deu resultado na última vez (casa ainda sem leitor)" });
     else if (ehDuel(u) && duelComTx.has(u.origin) && !ehTx(u) && !ehMyBetsDuel(p.url)) puladas.push({ ...p, motivo: "o saldo da Duel já vem nas páginas de Transactions" });
-    else if (!ABAS_AUTORIZADAS.some((r) => r.casa.test(u.hostname))) {
+    else if (umaPorCaminho(u)?.umaVezPorCaminho.test(u.pathname)) {
+      const r = umaPorCaminho(u);
+      const k = `${p.casaId ?? u.hostname.replace(/^www\./, "")}|${r.nomeCaminho}`;
+      if (caminhosLidos.has(k)) puladas.push({ ...p, motivo: `mesma casa: as páginas ${r.nomeCaminho} fazem os mesmos passos (lida uma vez só)` });
+      else caminhosLidos.add(k), ler.push(p);
+    } else if (!ABAS_AUTORIZADAS.some((r) => r.casa.test(u.hostname))) {
       const site = u.hostname.replace(/^www\./, "");
       if (sitesSemLeitor.has(site)) puladas.push({ ...p, motivo: "mesma casa: uma página basta para o saldo" });
       else sitesSemLeitor.add(site), ler.push(p);
@@ -141,6 +147,22 @@ export function planejarLeitura(paginas, pular = []) {
     } else ler.push(p);
   }
   return { ler, puladas };
+}
+const umaPorCaminho = (u) => ABAS_AUTORIZADAS.find((r) => r.umaVezPorCaminho && r.casa.test(u.hostname));
+export function ordemDeComeco(ler, anteriores = {}, padrao = 0) {
+  const t = (i) => Number(anteriores[ler[i].url] ?? padrao) || 0;
+  return ler.map((_, i) => i).sort((a, b) => t(b) - t(a) || a - b);
+}
+export function nomeDaFase(rotulo) {
+  const s = String(rotulo);
+  const i = s.indexOf(": ");
+  return (i >= 0 ? s.slice(i + 2) : s).replace(/\s*\(.*$/, "").trim().slice(0, 36) || "?";
+}
+export function etapasDasFases(porPagina, max = 30) {
+  const out = [];
+  const total = (p) => p.fases.reduce((s, f) => s + (f.ms > 0 ? f.ms : 0), 0);
+  for (const { pagina, fases } of [...porPagina].sort((a, b) => total(b) - total(a))) for (const f of fases) if (f.ms > 0 && out.length < max) out.push({ nome: `fase ${String(pagina).slice(0, 40)}: ${f.nome}`.slice(0, 80), ms: Math.round(f.ms) });
+  return out;
 }
 const bateRegra = (x, url) => x.casa.test(new URL(url).hostname) && (!x.url || x.url.test(url));
 export const ehMyBetsDuel = (url) => /(^|\.)duel\./i.test(new URL(url).hostname) && /[?&]bt-path=(\/|%2F)bets/i.test(url);
@@ -514,7 +536,7 @@ export function textoBateDinheiro(bate, dif) {
   const v = dif == null || Math.abs(dif) < 5e-3 ? "" : ` · ${dif > 0 ? "sobram" : "faltam"} R$${num2(dif)}`;
   return `${bate ? "✓ Bate" : "⚠ Não bate"}${v}`;
 }
-const reais = (v, comSinal2 = true) => `${comSinal2 ? v < 0 ? "−" : "+" : v < 0 ? "−" : ""}R$ ${num2(v)}`;
+const reais = (v, comSinal3 = true) => `${comSinal3 ? v < 0 ? "−" : "+" : v < 0 ? "−" : ""}R$ ${num2(v)}`;
 const dolares = (v) => `US$ ${v < 0 ? "−" : ""}${num2(v)}`;
 const diaMes = (iso) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 const ROTULO_ITEM = [["SO_NA_CASA", "Falta planilhar"], ["DIFERENTE", "Resultado diferente"], ["FALTA_MARCAR", "Falta marcar o resultado na planilha"], ["SO_NA_PLANILHA", "Só na planilha (não achei na casa)"], ["SEM_RESULTADO_NA_CASA", "A extensão ainda não leu o resultado da casa"], ["NAO_CASOU", "Não consegui casar"]];
@@ -530,12 +552,12 @@ const diaHora = (iso) => {
 };
 function itemOqueFazer(i, moedaPl) {
   const u = moedaPl === "BRL" ? "R$" : "US$";
-  if (!i.jogo) return { casa: i.casa, texto: i.texto, titulo: `${i.casa} · ${i.texto}`, detalhe: "", dif: "", copiar: null, pxId: null, candidata: null };
+  if (!i.jogo) return { casa: i.casa, texto: i.texto, titulo: `${i.casa} · ${i.texto}`, detalhe: "", dif: "", copiar: null, pxId: null, candidata: null, bruto: i, moedaPl };
   const valor = typeof i.valor === "number" ? `${u} ${num2s(i.valor)}` : "";
   const odd = typeof i.odd === "number" ? `@ ${num2s(i.odd)}` : "";
-  return { casa: i.casa, texto: i.texto, titulo: [i.casa, diaHora(i.data), i.jogo].filter(Boolean).join(" · "), detalhe: [i.mercado, [valor, odd].filter(Boolean).join(" ")].filter(Boolean).join(" · "), dif: i.dif ?? "", copiar: i.copiar?.texto ?? null, pxId: (i.tipo === "SO_NA_PLANILHA" || i.tipo === "SEM_RESULTADO_NA_CASA") && i.pxId ? i.pxId : null, candidata: i.candidata?.texto ? `mais parecida: ${i.candidata.texto}, ${i.candidata.motivo}` : i.candidata?.motivo ?? null };
+  return { casa: i.casa, texto: i.texto, titulo: [i.casa, diaHora(i.data), i.jogo].filter(Boolean).join(" · "), detalhe: [i.mercado, [valor, odd].filter(Boolean).join(" ")].filter(Boolean).join(" · "), dif: i.dif ?? "", copiar: i.copiar?.texto ?? null, pxId: (i.tipo === "SO_NA_PLANILHA" || i.tipo === "SEM_RESULTADO_NA_CASA") && i.pxId ? i.pxId : null, candidata: i.candidata?.texto ? `mais parecida: ${i.candidata.texto}, ${i.candidata.motivo}` : i.candidata?.motivo ?? null, bruto: i, moedaPl };
 }
-export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null }) {
+export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null, ignoradas = null }) {
   const planilhasTodas = Array.isArray(relatorio?.planilhas) ? relatorio.planilhas : [];
   const arr2 = (v) => Math.round(v * 100) / 100;
   const sobraDe = (p) => {
@@ -547,8 +569,16 @@ export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null
   };
   const comSobra = planilhasTodas.filter((p) => sobraDe(p) > 0);
   const ficaNaSobra = (p, i) => comSobra.includes(p) && i.tipo !== "SO_NA_CASA";
-  const sobras = comSobra.map((p) => ({ texto: `${p.planilha?.nome ?? ""} ✓ Bate · sobram ${p.planilha?.moeda === "BRL" ? "R$" : "US$"} ${num2s(sobraDe(p))}`, itens: (Array.isArray(p.itens) ? p.itens : []).filter((i) => ficaNaSobra(p, i) && i.tipo !== "SEM_RESULTADO_NA_CASA").map((i) => itemOqueFazer(i, p.planilha?.moeda)) }));
-  const todos = planilhasTodas.flatMap((p) => (Array.isArray(p.itens) ? p.itens : []).filter((i) => !ficaNaSobra(p, i)).map((i) => ({ ...i, planilha: p.planilha?.nome ?? "", moedaPl: p.planilha?.moeda })));
+  const sobras = comSobra.map((p) => ({ nome: p.planilha?.nome ?? "", moeda: p.planilha?.moeda === "BRL" ? "BRL" : "USD", valor: sobraDe(p), texto: `${p.planilha?.nome ?? ""} ✓ Bate · sobram ${p.planilha?.moeda === "BRL" ? "R$" : "US$"} ${num2s(sobraDe(p))}`, itens: (Array.isArray(p.itens) ? p.itens : []).filter((i) => ficaNaSobra(p, i) && i.tipo !== "SEM_RESULTADO_NA_CASA").map((i) => itemOqueFazer(i, p.planilha?.moeda)) }));
+  const ign = ignoradas && typeof ignoradas === "object" ? ignoradas : {};
+  const ignorada = (i) => {
+    if (i.tipo !== "SO_NA_CASA" && i.tipo !== "DIFERENTE") return false;
+    const e = Object.prototype.hasOwnProperty.call(ign, chaveIgnorar(i)) ? ign[chaveIgnorar(i)] : null;
+    return !!e && (e.sinal == null || e.sinal === sinalIgnorar(i));
+  };
+  const todosComIgnoradas = planilhasTodas.flatMap((p) => (Array.isArray(p.itens) ? p.itens : []).filter((i) => !ficaNaSobra(p, i)).map((i) => ({ ...i, planilha: p.planilha?.nome ?? "", moedaPl: p.planilha?.moeda })));
+  const ignoradosItens = todosComIgnoradas.filter(ignorada);
+  const todos = todosComIgnoradas.filter((i) => !ignorada(i));
   const corte = Date.parse(desde ?? "");
   const ehAntes = (i) => i.tipo === "SO_NA_CASA" && Number.isFinite(corte) && Date.parse(i.data ?? "") < corte;
   const naoLidas = casasNaoLidas(casas);
@@ -571,7 +601,7 @@ export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null
   const foraDaLista0 = cashouts.length ? [`${cashouts.length === 1 ? "1 cash out" : `${cashouts.length} cash outs`} fora da planilha (${cashouts.map((i) => i.jogo).filter(Boolean).join(", ")}): em "Fora da lista"`] : [];
   const lancadas = infos.filter((i) => i.tipo === "LANCADA_A_MAO").map((i) => [String(i.casa ?? "").trim(), diaHora(i.data), i.jogo, i.mercado].filter(Boolean).join(" · ") + " · lançada à mão (a casa não mostra o jogo)");
   const foraDaLista = [...foraDaLista0, ...lancadas];
-  const planilha = relatorio ? { conferidas: planilhasTodas.reduce((s, p) => s + (p.comparacao?.app?.total ?? 0), 0), grupos, sobras, outrasContas: outras.join(" · "), antes, restritas, foraDaLista } : null;
+  const planilha = relatorio ? { conferidas: planilhasTodas.reduce((s, p) => s + (p.comparacao?.app?.total ?? 0), 0), grupos, sobras, outrasContas: outras.join(" · "), antes, restritas, foraDaLista, mes: typeof relatorio.mes === "string" ? relatorio.mes : null, nomes: planilhasTodas.map((p) => p.planilha?.nome ?? "").filter(Boolean), outrasN: planilhasTodas.filter((p) => p.outrasContas?.quantidade).map((p) => ({ quantidade: p.outrasContas.quantidade, valor: p.outrasContas.valor ?? 0, moeda: p.planilha?.moeda === "BRL" ? "BRL" : "USD" })), cashoutsL: cashouts.map((i) => ({ casa: String(i.casa ?? "").trim(), jogo: i.jogo ?? "" })), ignoradosItens: ignoradosItens.map((i) => itemOqueFazer(i, i.moedaPl)) } : null;
   const d = relatorio?.dinheiro;
   let lucro = null;
   if (d?.motivo) lucro = { motivo: d.motivo };
@@ -589,6 +619,87 @@ export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null
   const problemas = itens.length + falhas + erros.length + (falta && !naoLidas.length ? 1 : 0);
   return { titulo: problemas ? `${problemas} ${problemas === 1 ? "coisa" : "coisas"} para ver` : "Tudo certo", problemas, casas: { lista: casas, falhas }, planilha, lucro, erros };
 }
+export function chaveIgnorar(i) {
+  const b = i?.bruto ?? i ?? {};
+  return b.apostaId ? `${b.casaId ?? b.casa ?? ""}|${b.apostaId}` : `${b.casa ?? ""}|${b.data ?? ""}|${b.jogo ?? ""}|${b.valor ?? ""}`;
+}
+export function sinalIgnorar(i) {
+  const b = i?.bruto ?? i ?? {};
+  return b.tipo === "DIFERENTE" ? `DIFERENTE|${b.dif ?? ""}` : String(b.tipo ?? "");
+}
+export const chaveCorrigir = (i) => {
+  const b = i?.bruto ?? i ?? {};
+  return `${chaveIgnorar(b)}|${b.gravar?.id ?? ""}`;
+};
+export const chavePlanilhada = (i) => `${String((i?.bruto ?? i)?.casa ?? "").trim()}|${(i?.bruto ?? i)?.apostaId ?? ""}`;
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const RES_NOME = { green: "green", red: "red", void: "anulada", half_green: "½ green", half_red: "½ red", cashout: "cashout", pending: "pendente" };
+const menos = (t) => t.replace(/^-/, "−");
+const v2 = (v) => menos(num2s(v));
+const comSinal2 = (v) => v > 4e-3 ? `+${num2s(v)}` : v < -4e-3 ? `−${num2s(Math.abs(v))}` : num2s(0);
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const diaHoraCheio = (ms) => {
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms - 3 * 36e5);
+  const p2 = (x) => String(x).padStart(2, "0");
+  return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+};
+function resultadoDaCasa(dif) {
+  const m = /^(.+?) \((-?\d+(?:\.\d+)?)\)$/.exec(String(dif ?? "").trim());
+  const nome = (m ? m[1] : String(dif ?? "").trim()) || "";
+  const v = m ? Number(m[2]) : null;
+  const tipo = /aberta/i.test(nome) ? "ambar" : /green|ganh/i.test(nome) ? "verde" : /red|perd/i.test(nome) ? "vermelho" : "cinza";
+  return { texto: v == null ? nome : `${nome} ${tipo === "verde" ? comSinal2(v) : v2(v)}`, tipo };
+}
+function linhaQuadro(o) {
+  const i = o.bruto ?? o;
+  const u = o.moedaPl === "BRL" ? "R$" : "US$";
+  const res = resultadoDaCasa(i.dif);
+  const odd = typeof i.odd === "number" ? `@${num2s(i.odd)}` : "";
+  const r = i.resultados;
+  return { chave: chaveIgnorar(i), chaveCorr: chaveCorrigir(i), sinal: sinalIgnorar(i), tipo: i.tipo, casa: String(i.casa ?? "").trim(), quando: i.data ? diaHora(i.data) : "", valor: typeof i.valor === "number" ? `${u} ${num2s(i.valor)}` : "", resultado: res.texto, resTipo: res.tipo, jogo: i.jogo || o.texto || "", mercado: [i.mercado, odd].filter(Boolean).join(" "), copiar: i.copiar?.texto ?? null, pxId: o.pxId ?? null, antes: r ? `${RES_NOME[r.planilha.res] ?? r.planilha.res} ${v2(r.planilha.lucro)}` : null, depois: r ? `${RES_NOME[r.casa.res] ?? r.casa.res} ${v2(r.casa.lucro)}` : null, difTexto: r ? comSinal2(r.dif) : null, podeCorrigir: !!i.gravar, semGravar: i.semGravar ?? null, bruto: i };
+}
+const ICONE_GRUPO = { FALTA_MARCAR: ["ambar", "!"], SO_NA_PLANILHA: ["ambar", "?"], NAO_CASOU: ["cinza", "?"], "?": ["cinza", "•"] };
+export function quadroPlanilha(r, { atualizadoEm = null, ignoradas = null, feitos = null } = {}) {
+  const pl = r?.planilha;
+  if (!pl) return null;
+  const corr = feitos?.corrigidas ?? {};
+  const plan = feitos?.planilhadas ?? {};
+  const doGrupo = (t) => (pl.grupos.find((g) => g.tipo === t)?.itens ?? []).map(linhaQuadro);
+  const soTodas = doGrupo("SO_NA_CASA");
+  const falta = soTodas.filter((i) => !plan[chavePlanilhada(i)]);
+  const planilhadas = soTodas.length - falta.length;
+  const dif = doGrupo("DIFERENTE").map((i) => ({ ...i, corrigida: Object.prototype.hasOwnProperty.call(corr, i.chaveCorr) }));
+  const corrigidas = dif.filter((i) => i.corrigida).length;
+  const difPend = dif.length - corrigidas;
+  const semres = doGrupo("SEM_RESULTADO_NA_CASA");
+  const outrosGrupos = pl.grupos.filter((g) => !["SO_NA_CASA", "DIFERENTE", "SEM_RESULTADO_NA_CASA"].includes(g.tipo));
+  const nOutros = outrosGrupos.reduce((s, g) => s + g.itens.length, 0);
+  const outrasQ = (pl.outrasN ?? []).reduce((s, o) => s + o.quantidade, 0);
+  const sobraItens = (pl.sobras ?? []).reduce((s, sb) => s + sb.itens.length, 0);
+  const cashouts = pl.cashoutsL ?? [];
+  const ign = pl.ignoradosItens ?? [];
+  const okAqui = ign.filter((i) => i.bruto?.tipo === "SO_NA_CASA").length;
+  const total = pl.conferidas ?? 0;
+  const base = Math.max(0, total - soTodas.length - dif.length - ign.length - semres.length - nOutros - outrasQ - sobraItens - cashouts.length);
+  const batem = base + planilhadas + corrigidas;
+  const barra = [["verde", batem, plural(batem, "bate", "batem")], ["ambar", falta.length, plural(falta.length, "falta", "faltam")], ["vermelho", difPend, plural(difPend, "diferente", "diferentes")], ["azul", semres.length, `${semres.length} sem resultado`], ["cinza", ign.length, plural(ign.length, "ignorada", "ignoradas")]].filter(([, n]) => n > 0).map(([cor, n, texto]) => ({ cor, n, texto }));
+  const nomesCasas = (r.casas?.lista ?? []).filter((c) => c.ok).map((c) => String(c.nome ?? "").trim()).filter(Boolean);
+  const naoLi = (r.casas?.lista ?? []).filter((c) => !c.ok).map((c) => String(c.nome ?? "").trim()).filter(Boolean);
+  const listaCasas = nomesCasas.length > 5 ? `${nomesCasas.slice(0, 4).join(", ")} e mais ${nomesCasas.length - 4}` : nomesCasas.join(", ");
+  const [ano, mesN] = String(pl.mes ?? "").split("-").map(Number);
+  const mes = mesN >= 1 && mesN <= 12 ? `${MESES_CURTOS[mesN - 1]}/${String(ano).slice(-2)}` : "";
+  const nomesPl = pl.nomes ?? [];
+  const comQual = nomesPl.length > 1 ? `com as planilhas ${nomesPl.slice(0, -1).join(", ")} e ${nomesPl[nomesPl.length - 1]}` : "com a planilha";
+  const frase = `Li ${plural(total, "aposta", "apostas")}${nomesCasas.length ? ` em ${plural(nomesCasas.length, "casa", "casas")} (${listaCasas})` : ""} e comparei ${comQual}${mes ? ` de ${mes}` : ""}.${naoLi.length ? ` Não li ${naoLi.join(", ")}: ${naoLi.length === 1 ? "as apostas dela ficam" : "as apostas delas ficam"} para a próxima leitura.` : ""}`;
+  const verde = (n, cor) => n ? cor : "verde";
+  const cartoes = [{ id: "conferidas", cor: "verde", icone: "✓", titulo: "Apostas conferidas", sub: "Na planilha, com resultado igual ao da casa", n: batem, itens: [], texto: `${plural(batem, "aposta bate", "apostas batem")} com a planilha (resultado igual ao da casa).` }, { id: "falta", cor: verde(falta.length, "ambar"), icone: falta.length ? "+" : "✓", titulo: "Falta planilhar", sub: falta.length ? "Estão na casa mas não na planilha" : [planilhadas ? plural(planilhadas, "planilhada", "planilhadas") : "", okAqui ? plural(okAqui, "marcada como ok", "marcadas como ok") : ""].filter(Boolean).join(" · ") || "Nada faltando planilhar", n: falta.length, itens: falta }, { id: "diferente", cor: verde(difPend, "vermelho"), icone: difPend ? "≠" : "✓", titulo: "Resultado diferente", sub: difPend ? "Valor da casa não bate com a planilha" : corrigidas ? `Corrigidas ${corrigidas} de ${dif.length} na planilha` : "Resultados iguais aos da casa", n: difPend, itens: dif }, { id: "semres", cor: verde(semres.length, "azul"), icone: semres.length ? "⏳" : "✓", titulo: "App não leu o resultado", sub: semres.length ? "A casa ainda não mostra resultado; confira à mão" : "Nenhum resultado faltando", n: semres.length, itens: semres }, ...outrosGrupos.map((g) => ({ id: `g-${g.tipo}`, cor: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[0], icone: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[1], titulo: g.rotulo, sub: g.frase, n: g.itens.length, itens: g.itens.map(linhaQuadro) })), ...(pl.sobras ?? []).map((sb, k) => ({ id: `sobra-${k}`, cor: "roxo", icone: sb.moeda === "BRL" ? "R$" : "₿", titulo: sb.nome, sub: `Saldo bate · sobram ${sb.moeda === "BRL" ? "R$" : "US$"} ${num2s(sb.valor)}`, n: sb.itens.length, itens: sb.itens.map(linhaQuadro) })), ...outrasQ ? [{ id: "outras", cor: "cinza", icone: "👤", titulo: "Outras contas", sub: `${(pl.outrasN ?? []).map((o) => `${plural(o.quantidade, "aposta", "apostas")} · ${o.moeda === "BRL" ? "R$" : "US$"} ${num2s(o.valor)}`).join(" · ")} · não entram na conta`, n: outrasQ, itens: [], texto: "Apostas marcadas como de outra conta: ficam fora do lucro desta planilha." }] : [], ...cashouts.length ? [{ id: "cashout", cor: "laranja", icone: "↗", titulo: "Cash out fora da lista", sub: cashouts.length === 1 ? `${cashouts[0].jogo} está em “Fora da lista”` : `${cashouts.length} cash outs estão em “Fora da lista”`, n: cashouts.length, itens: [], linhas: cashouts.map((c) => `${c.casa} · ${c.jogo}`) }] : []];
+  const lista = Object.entries(ignoradas && typeof ignoradas === "object" ? ignoradas : {}).sort(([, a], [, b]) => (b?.em ?? 0) - (a?.em ?? 0)).map(([chave, x]) => ({ chave, texto: [String(x?.casa ?? "").trim(), x?.jogo].filter(Boolean).join(" · ") || chave }));
+  return { atualizado: diaHoraCheio(Number(atualizadoEm)), frase, barra, cartoes, ignoradas: lista, notas: [...pl.restritas ?? [], ...(pl.foraDaLista ?? []).filter((t) => !/cash outs? fora da planilha/.test(t)), ...pl.antes ? [pl.antes] : []] };
+}
+const travaDoLucro = (v) => typeof v === "number" && Number.isFinite(v) ? { travaLucro: v } : {};
+export const itensCorrigirPlanilha = (itens) => (itens ?? []).map((i) => i?.bruto ?? i).filter((i) => i?.gravar?.tipo === "corrigir" && i.gravar.patch).slice(0, 50).map((i) => ({ tipo: "corrigir-conferir", chave: chaveCorrigir(i), id: i.gravar.id, bankrollId: i.gravar.bankrollId, trava: i.gravar.trava, ...travaDoLucro(i.desfazer?.profit_loss), patch: i.gravar.patch }));
+export const itensDesfazerPlanilha = (itens) => (itens ?? []).map((i) => i?.bruto ?? i).filter((i) => i?.gravar?.tipo === "corrigir" && i.desfazer).slice(0, 50).map((i) => ({ tipo: "corrigir-conferir", chave: chaveCorrigir(i), id: i.gravar.id, bankrollId: i.gravar.bankrollId, trava: i.gravar.patch.result, ...travaDoLucro(i.gravar.patch.profit_loss), patch: i.desfazer }));
 export function linhaCasaSimples(casa, porCasa) {
   const fora = casa?.incluirNoAtualizar === false;
   const pl = porCasa?.[casa?.nome]?.planilha ?? (casa?.moeda === "USD" ? "US$" : "R$");
@@ -621,7 +732,7 @@ export function mancheteResumo(r) {
   for (const t of r?.erros ?? []) cartoes.push({ tipo: "er", titulo: t, detalhe: "", botao: null });
   for (const g of r?.planilha?.grupos ?? []) {
     if (g.tipo === "SEM_RESULTADO_NA_CASA") continue;
-    cartoes.push({ tipo: "av", titulo: `${g.rotulo}: ${g.itens.length}`, detalhe: g.frase, botao: g.tipo === "SO_NA_CASA" ? { texto: "Planilhar", acao: "planilhar" } : { texto: "Ver", acao: "detalhes" } });
+    cartoes.push({ tipo: "av", titulo: `${g.rotulo}: ${g.itens.length}`, detalhe: g.frase, botao: g.tipo === "SO_NA_CASA" ? { texto: "Planilhar", acao: "planilhar" } : { texto: "Ver", acao: "detalhes", grupo: g.tipo } });
   }
   const l = r?.lucro;
   if (l && !l.motivo && !l.bate) cartoes.push({ tipo: "er", titulo: "Lucro diferente na planilha", detalhe: [`diferença ${l.diferencaTexto}`, l.explicacao].filter(Boolean).join(" · "), botao: { texto: "Abrir na extensão", caminho: "/lucro" } });
@@ -1264,7 +1375,7 @@ export function conferirConferidas(mandados, lidas) {
     const a = porId.get(String(m.id));
     if (m.tipo === "excluir-conferir") return { chave: m.chave, ok: !a, texto: a ? "a linha ainda está na planilha" : "apagada ✓" };
     if (!a) return { chave: m.chave, ok: false, texto: "a linha corrigida não voltou da planilha" };
-    const ok = a.result === m.patch.result && Math.abs(Number(a.profit_loss) - m.patch.profit_loss) <= 0.01 && a.bankroll_id === m.bankrollId;
+    const ok = a.result === m.patch.result && Math.abs(Number(a.profit_loss) - m.patch.profit_loss) <= 0.01 && a.bankroll_id === m.bankrollId && (m.patch.odds === void 0 || Math.abs(Number(a.odds) - m.patch.odds) <= 5e-3);
     return { chave: m.chave, ok, texto: ok ? `${RES_CONF[m.patch.result] ?? m.patch.result} ✓` : `na planilha ficou ${RES_CONF[a.result] ?? a.result} (${a.profit_loss})` };
   });
 }

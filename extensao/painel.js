@@ -1,9 +1,44 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
-import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito } from "./regras.js";
+import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha } from "./regras.js";
 import { AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
-document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_CALMA }));
+const CSS_QUADRO = `
+.qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
+#quadro-planilha .card{margin:0 12px 8px}
+.qp-topo{padding:14px}.qp-topo-l{display:flex;gap:12px;align-items:flex-start}
+.qp-ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;font-size:16px;font-weight:700;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.qp-topo h3{margin:0 0 3px;font-size:15px;font-weight:600}.qp-topo p{margin:0;color:var(--mfg);font-size:12.5px;line-height:1.45}
+.qp-barra{display:flex;height:7px;border-radius:4px;overflow:hidden;margin:12px 0 8px;background:var(--border);gap:1px}.qp-barra i{display:block;background:var(--c);min-width:3px}
+.qp-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mfg)}.qp-leg span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--c);margin-right:5px}
+.qp-c{padding:0!important;border-left:3px solid var(--c)!important;overflow:hidden}.qp-c[open]{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 60%,transparent)}
+.qp-c>summary{list-style:none;display:flex;gap:11px;align-items:center;padding:11px 12px;cursor:pointer}.qp-c>summary::-webkit-details-marker{display:none}
+.qp-txt{flex:1;min-width:0}.qp-txt b{display:block;font-size:14px;font-weight:600;color:var(--fg)}.qp-txt small{display:block;color:var(--mfg);font-size:12px;line-height:1.35;margin-top:2px}
+.qp-n{color:var(--c);font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}.qp-seta{color:var(--faint);font-size:10px;width:10px}
+.qp-corpo{border-top:1px solid var(--border);padding:10px 12px 12px}.qp-texto{color:var(--mfg);font-size:12.5px}
+.qp-acoes-topo{display:flex;gap:8px;margin-bottom:6px}.qp-acoes-topo .qp-btn{flex:1 1 auto;white-space:nowrap;font-size:12px;padding:8px 8px}
+.qp-btn{border:1px solid var(--border-forte);background:transparent;color:var(--fg);border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.qp-btn:disabled{opacity:.55;cursor:default}
+.qp-btn.cheio{background:var(--ok);color:var(--pfg);border-color:var(--ok);width:100%;padding:10px;font-size:13.5px;margin-bottom:4px}
+.qp-btn.amb{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.qp-btn.verde{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.qp-it{padding:10px 0;border-bottom:1px dashed var(--border)}.qp-it:last-child{border-bottom:0}
+.qp-l1{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--linha2)}
+.qp-casa{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:5px;color:var(--cc);background:color-mix(in srgb,var(--cc) 14%,transparent)}
+.qp-jogo{color:var(--jogo);font-weight:600;font-size:13.5px;margin-top:4px}.qp-merc{color:var(--mercado);font-size:12.5px;margin-top:1px}.qp-dif-t{color:var(--warn);font-size:12px;margin-top:2px}
+.qp-res.verde{color:var(--ok)}.qp-res.vermelho{color:var(--danger)}.qp-res.ambar{color:var(--warn)}.qp-res.cinza{color:var(--mfg)}
+.qp-bot{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.qp-caixa{display:grid;grid-template-columns:auto auto 1fr auto;gap:4px 12px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:8px}
+.qp-caixa small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg)}.qp-seta2{color:var(--mfg)}
+.qp-antes{color:var(--danger);text-decoration:line-through;font-weight:600;font-size:14px}.qp-depois{color:var(--ok);font-weight:600;font-size:14px}.qp-dif{text-align:right}.qp-dif b{color:var(--warn);font-size:14px}
+.qp-gravado{display:flex;justify-content:space-between;align-items:center;color:var(--ok);font-size:12.5px;font-weight:600;margin-top:8px}
+.qp-link{background:none;border:0;color:var(--info);font:inherit;font-size:12.5px;cursor:pointer;padding:0}.qp-link.sub{color:var(--mfg);text-decoration:underline}
+.qp-mais{display:block;margin:8px auto 0}.qp-nota{color:var(--mfg);font-size:11.5px;margin-top:10px;line-height:1.4;border-top:1px dashed var(--border);padding-top:8px}
+.qp-ign{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:10px}.qp-ign>b{font-size:12.5px;font-weight:600}
+.qp-ign-l{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px}.qp-ign-l:first-of-type{border-top:0}
+.qp-aviso{margin:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--ok);font-size:13px}
+.qp-aviso .qp-link{color:var(--ok);font-weight:600}.qp-erro{color:var(--danger);font-size:12px;margin-top:8px}.qp-notas{margin:0 14px 8px;color:var(--mfg);font-size:11.5px;line-height:1.5}
+`;
+document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_CALMA + CSS_QUADRO }));
 const VALIDADE = 15 * 6e4;
 const st = { appUrl: APP_PADRAO, resumo: null, casas: [], erroCasas: null, sites: {}, progresso: null, calmaBarra: 0, calmaBarraVista: 0, plDesmarcadas: [], calmaDetalhes: false, calmaFrase: null, grupos: [], saldo: {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, confirmadas: {}, final: null, gravando: false, manuais: null, erroManuais: null, respManuais: {}, cartaoConf: {}, plan: null, planPedido: null, planResumo: null, planVista: false };
 function el(tag, props = {}, ...filhos) {
@@ -36,7 +71,7 @@ async function postar(caminho, corpo) {
 async function salvarEstado() {
   if (!st.resumo) return;
   const saldo = Object.fromEntries(Object.entries(st.saldo).filter(([, s]) => s.status !== "gravando"));
-  await chrome.storage.session.set({ painelEstado: { lote: st.resumo.lote, saldo, confirmadas: st.confirmadas, final: st.final, relFinal: st.relFinal ?? null, fim: st.fim } }).catch(() => {
+  await chrome.storage.session.set({ painelEstado: { lote: st.resumo.lote, saldo, confirmadas: st.confirmadas, final: st.final, relFinal: st.relFinal ?? null, fim: st.fim, feitosPl: st.feitosPl ?? null } }).catch(() => {
   });
 }
 async function carregarRetidos() {
@@ -98,7 +133,8 @@ async function carregarManuais() {
   }
 }
 async function carregar() {
-  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas"]);
+  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas", "ignoradasPlanilha"]);
+  st.ign = loc.ignoradasPlanilha && typeof loc.ignoradasPlanilha === "object" ? loc.ignoradasPlanilha : {};
   st.desdePl = desdePlanilhar(loc.opcoes?.planilharDesde);
   st.plDesmarcadas = Array.isArray(loc.planilhasDesmarcadas) ? loc.planilhasDesmarcadas : [];
   st.appUrl = (loc.appUrl || APP_PADRAO).replace(/\/+$/, "");
@@ -123,7 +159,7 @@ function novoResumo(resumo, estado) {
   st.resumo = resumo;
   if (!mesmo) {
     const e = estado && resumo && estado.lote === resumo.lote ? estado : null;
-    Object.assign(st, { saldo: Object.fromEntries(Object.entries(e?.saldo ?? {}).filter(([, s]) => s?.status !== "gravando")), confirmadas: e?.confirmadas ?? {}, final: e?.final ?? null, relFinal: e?.relFinal ?? null, fim: e?.fim ?? {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, plan: st.plan?.fonte?.chave?.startsWith("p:") ? st.plan : null });
+    Object.assign(st, { feitosPl: e?.feitosPl ?? { corrigidas: {}, planilhadas: {} }, qpAviso: null, qpErro: null, saldo: Object.fromEntries(Object.entries(e?.saldo ?? {}).filter(([, s]) => s?.status !== "gravando")), confirmadas: e?.confirmadas ?? {}, final: e?.final ?? null, relFinal: e?.relFinal ?? null, fim: e?.fim ?? {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, plan: st.plan?.fonte?.chave?.startsWith("p:") ? st.plan : null });
   }
   st.grupos = resumo && st.casas.length ? agruparPaginas(resumo.paginas ?? [], st.casas, st.sites) : [];
   enviarRegistroAtualizar();
@@ -654,6 +690,11 @@ async function gravarPlanilhador() {
     if (fonte.chave.startsWith("p:") && st.planResumo) chrome.storage.local.set({ resumoPlanilhador: { ...st.planResumo, paginas: fonte.paginas } }).catch(() => {
     });
   }
+  const novasOk = chavesGravadas.filter((k) => k.startsWith("n:"));
+  if (novasOk.length && st.feitosPl) {
+    for (const k of novasOk) st.feitosPl.planilhadas[k.slice(2).replace(/^\s*(.*?)\s*\|/, "$1|")] = true;
+    salvarEstado();
+  }
   const lista = ultima ? listaPlanilhador(ultima, botao) : p.lista;
   if (st.plan !== p) return;
   st.plan = { ...p, gravando: null, resposta: ultima ?? p.resposta, psPrevia: psDaUltima, lista, marcadas: Object.fromEntries((lista?.itens ?? []).map((i) => [i.chave, p.marcadas[i.chave] ?? true])), resultado: { ok, feitas, linhas, porPlanilha: gravadasPorPlanilha(p.lista, chavesGravadas) } };
@@ -799,14 +840,13 @@ function entradaRelatorio() {
     return { nome: casaDe(g).nome, texto: g.saldo ? moeda(g.saldo.valor, g.saldo.moeda) : "não lida", ok, url: g.paginas?.[0]?.url ?? null, casaId: g.casaId, motivo: ruim?.detalhe ?? null };
   });
   const erros = (st.final ?? []).filter((f) => f.erro && !/^(ProStake|Dinheiro do mês)/.test(f.casa)).map((f) => `${f.casa}: ${f.texto}`);
-  return { relatorio: st.relFinal, casas, erros, desde: st.desdePl ?? null };
+  return { relatorio: st.relFinal, casas, erros, desde: st.desdePl ?? null, ignoradas: st.ign ?? null };
 }
 function cartaoRelatorio() {
   const r = relatorioFinal(entradaRelatorio());
   const linha = (rotulo, valor, cls = "") => el("div", { class: `rf-linha ${cls}` }, el("span", { text: rotulo }), el("span", { class: "rf-v", text: valor }));
   const cartao = (titulo, ...filhos) => [el("div", { class: "sec", text: titulo }), el("div", { class: "card rf-card" }, ...filhos)];
   const partes = [...cartao("Casas", ...r.problemas && !r.casas.falhas ? [linha(`${r.casas.lista.length} casa(s) lida(s)`, "✓", "ok")] : r.casas.lista.map((c) => linha(c.nome, c.texto, c.ok ? "" : "aviso")))];
-  if (r.planilha) partes.push(...cartao("Planilha", linha("Apostas conferidas", String(r.planilha.conferidas)), ...r.planilha.grupos.length ? r.planilha.grupos.map((g) => el("details", { class: "rf-grupo", "data-tipo": g.tipo }, el("summary", {}, el("span", { text: g.rotulo }), el("span", { class: "rf-v", text: String(g.itens.length) })), ...g.frase ? [el("div", { class: "rf-frase", text: g.frase })] : [], ...g.itens.map((i) => itemRelatorio(i)))) : [linha("Resultados iguais às casas", "✓", "ok"), linha("Nada faltando planilhar", "✓", "ok")], ...(r.planilha.sobras ?? []).map((sb) => sb.itens.length ? el("details", { class: "rf-grupo fraco rf-sobra-pl" }, el("summary", {}, el("span", { text: sb.texto }), el("span", { class: "rf-v", text: String(sb.itens.length) })), ...sb.itens.map((i) => itemRelatorio(i))) : el("div", { class: "rf-item fraco rf-sobra-pl", text: sb.texto })), ...r.planilha.outrasContas ? [el("div", { class: "rf-item", id: "rf-outras", text: r.planilha.outrasContas })] : [], ...(r.planilha.restritas ?? []).map((t) => el("div", { class: "rf-item fraco rf-restrita", text: t })), ...(r.planilha.foraDaLista ?? []).map((t) => el("div", { class: "rf-item fraco rf-fora", text: t })), ...r.planilha.antes ? [el("div", { class: "rf-item", id: "rf-antes", text: r.planilha.antes })] : []));
   if (r.lucro?.motivo) partes.push(...cartao("Lucro do mês", el("div", { class: "rf-item", text: r.lucro.motivo })));
   else if (r.lucro) partes.push(...cartao("Lucro do mês", linha("Planilha", r.lucro.planilha, "fraco"), ...r.lucro.ajustes ? [el("details", { class: "rf-grupo fraco" }, el("summary", {}, el("span", { text: "Ajustes lançados na planilha" }), el("span", { class: "rf-v", text: r.lucro.ajustes.total })), ...r.lucro.ajustes.linhas.map((t) => el("div", { class: "rf-item", text: t })))] : [], linha("Lucro real", r.lucro.real, "fraco"), el("div", { class: "rf-sep" }), linha("Diferença", r.lucro.diferencaTexto, r.lucro.bate ? "ok" : "erro"), ...r.lucro.sobra ? [el("div", { class: "rf-item rf-sobra", text: r.lucro.sobra })] : []));
   if (r.erros.length) partes.push(...cartao("Outros avisos", ...r.erros.map((t) => el("div", { class: "rf-item aviso", text: t }))));
@@ -854,6 +894,7 @@ function cartaoManchete(relatorio, final) {
     else if (b.caminho) chrome.tabs.create({ url: chrome.runtime.getURL("dados.html") }).catch(() => {
     });
     else if (b.acao === "planilhar") chrome.runtime.sendMessage({ tipo: "planilhador-iniciar", botao: "planilhar" }).then((r2) => r2 && !r2.ok && mostrarErroOq(r2.erro), (e) => mostrarErroOq(String(e?.message ?? e)));
+    else if (b.grupo) abrirCartaoQp(b.grupo);
     else conta.open = true, conta.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const ICONE_MC = { ok: "✓", av: "!", er: "✕" };
@@ -861,6 +902,7 @@ function cartaoManchete(relatorio, final) {
   const out = [topo];
   const cartoes = m.cartoes.filter((c) => !(temLucro && c.botao?.caminho === "/lucro"));
   if (cartoes.length) out.push(el("div", { class: "sec", text: "O que fazer" }), el("div", { class: "card oq", id: "o-que-fazer" }, ...cartoes.map((c) => el("div", { class: `mc-cartao ${c.tipo}` }, el("span", { class: `oq-ponto ${c.tipo}` }), el("div", { class: "oq-txt" }, el("b", { text: c.titulo }), c.detalhe ? el("small", { text: c.detalhe }) : null), c.botao ? el("button", { type: "button", text: c.botao.texto, onclick: () => agir(c.botao) }) : null))));
+  if (r.planilha) out.push(quadroPlanilhaEl(r));
   if (f) {
     const linha = (rot, v, cls = "", sub = "") => el("div", { class: `lf-passo ${cls}` }, el("span", {}, rot, sub ? el("small", { text: sub }) : null), el("span", { class: v.cls ?? "", text: v.texto ?? v }));
     out.push(el("div", { class: "sec", text: "Lucro do mês" }), f.motivo ? el("div", { class: "card lf", id: "lucro-frases" }, el("p", { class: "mut", text: f.motivo })) : el("div", { class: "card lf", id: "lucro-frases" }, linha("Planilha", { texto: sinalReais(d.lucroPlanilha), cls: d.lucroPlanilha < 0 ? "neg" : "" }), linha("Lucro real", { texto: sinalReais(d.lucroReal), cls: d.lucroReal < 0 ? "neg" : "" }), linha(f.bate ? "Bate" : (Number(d.diferenca) || 0) > 0 ? "Sobram" : "Faltam", { texto: f.bate ? "✓" : sinalReais(Number(d.diferenca) || 0).replace(/^[+−]/, ""), cls: f.bate || (Number(d.diferenca) || 0) > 0 ? "pos" : "neg" }, "total", f.bate ? "até R$ 50 conta como bate" : ""), !f.bate ? el("button", { type: "button", class: "lk", id: "lucro-app", text: "Abrir o lucro na extensão ›", onclick: () => agir({ caminho: "/lucro" }) }) : null));
@@ -870,6 +912,152 @@ function cartaoManchete(relatorio, final) {
   const conta = el("details", { class: "card rec mc-det", id: "mc-detalhes", "data-k": "mc-detalhes", open: abertosUi.has("mc-detalhes") }, el("summary", {}, el("span", { text: "Conta completa" })), temLucro && f.detalhes.length ? el("div", { class: "conta-linhas", id: "conta-linhas" }, ...f.detalhes.map((t) => el("div", { text: t }))) : null, relatorio, final);
   out.push(conta);
   return el("div", { id: "resumo-topo" }, ...out);
+}
+const COR_QP = { verde: "var(--ok)", ambar: "var(--warn)", vermelho: "var(--danger)", azul: "var(--info)", roxo: "var(--casa-lilas)", cinza: "var(--casa-areia)", laranja: "var(--casa-laranja)" };
+const CORES_CASA = ["var(--warn)", "var(--ok)", "var(--info)", "var(--casa-lilas)", "var(--casa-rosa)", "var(--casa-laranja)"];
+const corDaCasa = (nome) => CORES_CASA[[...String(nome)].reduce((h, c) => h * 31 + c.charCodeAt(0) >>> 0, 7) % CORES_CASA.length];
+const qpVerMais = /* @__PURE__ */ new Set();
+const ID_CARTAO_QP = { SO_NA_CASA: "falta", DIFERENTE: "diferente", SEM_RESULTADO_NA_CASA: "semres" };
+function abrirCartaoQp(grupo) {
+  const d = document.querySelector(`#quadro-planilha details[data-k="qp-${ID_CARTAO_QP[grupo] ?? `g-${grupo}`}"]`);
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function guardarIgnoradas() {
+  chrome.storage.local.set({ ignoradasPlanilha: st.ign }).catch(() => {
+  });
+}
+function marcarIgnoradas(linhas) {
+  st.ign = { ...st.ign ?? {} };
+  const agora = Date.now();
+  linhas.forEach((l, n) => st.ign[l.chave] = { casa: l.casa, jogo: l.jogo, tipo: l.tipo, sinal: l.sinal, em: agora + n });
+  guardarIgnoradas();
+  render();
+}
+function desfazerIgnorada(chave) {
+  st.ign = { ...st.ign ?? {} };
+  delete st.ign[chave];
+  guardarIgnoradas();
+  render();
+}
+function copiarTexto(b, texto) {
+  navigator.clipboard?.writeText(texto).then(() => b.textContent = "Copiado ✓").catch(() => b.textContent = "Selecione e copie");
+}
+async function corrigirNaPlanilha(linhas, desfazer = false) {
+  if (st.qpGravando) return;
+  const itens = desfazer ? itensDesfazerPlanilha(linhas) : itensCorrigirPlanilha(linhas);
+  if (!itens.length) return;
+  st.qpGravando = desfazer ? "Desfazendo…" : `Corrigindo ${itens.length} na planilha…`;
+  st.qpErro = null;
+  render();
+  const okChaves = [];
+  try {
+    await chrome.storage.local.set({ ultimoGravarEm: Date.now() }).catch(() => {
+    });
+    const g = await chrome.runtime.sendMessage({ tipo: "prostake-gravar", itens, rapido: true }).catch((e) => ({ erro: String(e?.message ?? e) }));
+    const feitasIds = new Set((g?.itens ?? []).filter((i) => i.ok).map((i) => i.chave));
+    const recusa = g?.erro ?? (g?.itens ?? []).find((i) => !i.ok)?.erro ?? (!g?.itens ? "sem resposta da página do ProStake" : null);
+    const mandadas = itens.filter((i) => feitasIds.has(i.chave));
+    if (mandadas.length) {
+      const lidas = await chrome.runtime.sendMessage({ tipo: "prostake-conferir", desde: (/* @__PURE__ */ new Date()).toISOString(), ids: mandadas.map((m) => m.id) }).catch((e) => ({ erro: String(e?.message ?? e) }));
+      if (!lidas || lidas.erro || !Array.isArray(lidas.corrigidas)) {
+        okChaves.push(...mandadas.map((m) => m.chave));
+        st.qpErro = `Gravei ${mandadas.length === 1 ? "1 linha" : `${mandadas.length} linhas`}, mas não consegui reler a planilha para conferir (${lidas?.erro ?? "resposta fora do formato"}). Confira no ProStake.`;
+      } else {
+        const conf = conferirConferidas(mandadas, lidas);
+        for (const c of conf) if (c.ok) okChaves.push(c.chave);
+        const ruim = conf.find((c) => !c.ok);
+        if (ruim) st.qpErro = `Uma linha não bateu na planilha (${ruim.texto}). Confira no ProStake.`;
+      }
+    }
+    if (recusa) st.qpErro = `O ProStake não confirmou${mandadas.length ? " uma das linhas" : ""}: ${recusa}. ${mandadas.length ? `${okChaves.length} feita(s) e conferida(s).` : "Nada foi mudado."}`;
+  } catch (e) {
+    st.qpErro = `Parei: ${e.message}. Confira no ProStake.`;
+  }
+  chrome.runtime.sendMessage({ tipo: "prostake-fim" }).catch(() => {
+  });
+  const corr = st.feitosPl.corrigidas;
+  for (const k of okChaves) desfazer ? delete corr[k] : corr[k] = { em: Date.now() };
+  st.qpAviso = okChaves.length ? { texto: desfazer ? `↶ ${okChaves.length === 1 ? "1 correção desfeita" : `${okChaves.length} correções desfeitas`} na planilha` : `✓ ${okChaves.length === 1 ? "1 resultado corrigido" : `${okChaves.length} resultados corrigidos`} na planilha`, chaves: desfazer ? [] : okChaves } : null;
+  st.qpGravando = null;
+  await salvarEstado();
+  render();
+}
+function linhaApostaQp(l, { comResultado = false } = {}) {
+  return [el("div", { class: "qp-l1" }, el("span", { class: "qp-casa", style: `--cc:${corDaCasa(l.casa)}`, text: l.casa }), el("span", { text: [l.quando, l.valor].filter(Boolean).join(" · ") + (comResultado && l.resultado ? " ·" : "") }), comResultado && l.resultado ? el("span", { class: `qp-res ${l.resTipo}`, text: l.resultado }) : null), el("div", { class: "qp-jogo", text: l.jogo }), l.mercado ? el("div", { class: "qp-merc", text: l.mercado }) : null];
+}
+function corpoFaltaQp(c, q, ocupado) {
+  const filhos = [];
+  if (c.itens.length) {
+    const copiaveis = c.itens.filter((l) => l.copiar);
+    const bTodas = el("button", { type: "button", class: "qp-btn", id: "qp-copiar-todas", text: "⧉ Copiar todas", disabled: !copiaveis.length, onclick: () => copiarTexto(bTodas, copiaveis.map((l) => l.copiar).join("\n")) });
+    filhos.push(el("div", { class: "qp-acoes-topo" }, bTodas, el("button", { type: "button", class: "qp-btn amb", id: "qp-ok-todas", text: "✓ Limpar / marcar todas ok", disabled: ocupado, onclick: () => marcarIgnoradas(c.itens) })));
+    const todas = qpVerMais.has("falta");
+    for (const l of todas ? c.itens : c.itens.slice(0, 3)) {
+      const bc = l.copiar ? el("button", { type: "button", class: "qp-btn", text: "⧉ Copiar", onclick: () => copiarTexto(bc, l.copiar) }) : null;
+      filhos.push(el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l, { comResultado: true }), el("div", { class: "qp-bot" }, bc, el("button", { type: "button", class: "qp-btn amb", text: "✓ Marcar ok", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }))));
+    }
+    if (c.itens.length > 3) filhos.push(el("button", { type: "button", class: "qp-link qp-mais", id: "qp-ver-mais", text: todas ? "Ver menos ▴" : `Ver mais ${c.itens.length - 3} ▾`, onclick: () => (todas ? qpVerMais.delete("falta") : qpVerMais.add("falta"), render()) }));
+    filhos.push(el("div", { class: "qp-nota", text: "“Marcar ok” tira a aposta das próximas leituras. Ela vai para a lista de ignoradas, onde dá para desfazer." }));
+  } else filhos.push(el("div", { class: "qp-texto", text: "Tudo planilhado ou marcado como ok. ✓" }));
+  if (q.ignoradas.length) filhos.push(el("div", { class: "qp-ign", id: "qp-ignoradas" }, el("b", { text: `Ignoradas nas leituras (${q.ignoradas.length})` }), ...q.ignoradas.map((x) => el("div", { class: "qp-ign-l" }, el("span", { text: x.texto }), el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => desfazerIgnorada(x.chave) })))));
+  return filhos;
+}
+function corpoDiferenteQp(c, ocupado) {
+  const pend = c.itens.filter((l) => !l.corrigida && l.podeCorrigir);
+  const filhos = [];
+  if (pend.length) filhos.push(el("button", { type: "button", class: "qp-btn cheio", id: "qp-corrigir-todas", text: st.qpGravando ?? `✎ Corrigir ${pend.length > 1 ? `todas (${pend.length})` : "esta"} na planilha`, disabled: ocupado, onclick: () => corrigirNaPlanilha(pend) }));
+  for (const l of c.itens) {
+    const caixa2 = el("div", { class: "qp-caixa" }, el("div", {}, el("small", { text: l.corrigida ? "Antes" : "Planilha" }), el("span", { class: "qp-antes", text: l.antes ?? "" })), el("span", { class: "qp-seta2", text: "→" }), el("div", {}, el("small", { text: l.corrigida ? "Agora" : "Fica (da casa)" }), el("span", { class: "qp-depois", text: l.depois ?? "" })), el("div", { class: "qp-dif" }, el("small", { text: "Dif." }), el("b", { text: l.difTexto ?? "" })));
+    const pe = l.corrigida ? el("div", { class: "qp-gravado" }, el("span", { text: "✓ Gravado na planilha" }), el("button", { type: "button", class: "qp-link sub", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha([l], true) })) : el("div", { class: "qp-bot" }, el("button", { type: "button", class: "qp-btn", text: "Ignorar", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }), l.podeCorrigir ? el("button", { type: "button", class: "qp-btn verde", text: "✎ Corrigir na planilha", disabled: ocupado, onclick: () => corrigirNaPlanilha([l]) }) : el("span", { class: "qp-dif-t", text: `Corrigir à mão: ${l.semGravar ?? "sem os dados da linha"}` }));
+    filhos.push(el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l), l.antes ? caixa2 : el("div", { class: "qp-dif-t", text: l.bruto?.dif ?? "" }), pe));
+  }
+  if (st.qpErro) filhos.push(el("div", { class: "qp-erro", role: "alert", text: st.qpErro }));
+  filhos.push(el("div", { class: "qp-nota", text: "🔒 Nada é gravado sem o seu clique. Dá para desfazer depois." }));
+  return filhos;
+}
+function botaoOutraConta(pxId) {
+  const b = el("button", { class: "qp-btn", text: "É de outra conta", "data-px": pxId, onclick: async () => {
+    b.disabled = true;
+    b.textContent = "Gravando…";
+    try {
+      const j = await postar("/api/prostake/outra-conta", { id: pxId, outra: true });
+      if (j.relatorio && st.final) {
+        st.final = [...st.final.filter((f) => !/^ProStake /.test(f.casa)), ...linhasProstake(j.relatorio)];
+        st.relFinal = { ...j.relatorio, dinheiro: j.relatorio.dinheiro ?? st.relFinal?.dinheiro };
+        salvarEstado();
+        render();
+      } else b.textContent = "Gravado ✓ (vale na próxima conferência)";
+    } catch (e) {
+      b.disabled = false;
+      b.textContent = `Erro: ${e.message}`;
+    }
+  } });
+  return b;
+}
+function corpoListaQp(c) {
+  if (c.texto) return [el("div", { class: "qp-texto", text: c.texto })];
+  if (c.linhas) return c.linhas.map((t) => el("div", { class: "qp-it qp-texto", text: t }));
+  if (!c.itens.length) return [el("div", { class: "qp-texto", text: "Nada aqui. ✓" })];
+  return c.itens.map((l) => {
+    const bc = l.copiar ? el("button", { type: "button", class: "qp-btn", text: "⧉ Copiar", onclick: () => copiarTexto(bc, l.copiar) }) : null;
+    const extra = [l.bruto?.dif ? el("div", { class: "qp-dif-t", text: l.bruto.dif }) : null, l.bruto?.candidata?.motivo && !l.copiar ? el("div", { class: "qp-texto", text: l.bruto.candidata.texto ? `mais parecida: ${l.bruto.candidata.texto}, ${l.bruto.candidata.motivo}` : l.bruto.candidata.motivo }) : null];
+    return el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l), ...extra, bc || l.pxId ? el("div", { class: "qp-bot" }, bc, l.pxId ? botaoOutraConta(l.pxId) : null) : null);
+  });
+}
+function quadroPlanilhaEl(r) {
+  const q = quadroPlanilha(r, { atualizadoEm: st.resumo?.criadoEm ?? null, ignoradas: st.ign, feitos: st.feitosPl });
+  const ocupado = !!st.qpGravando;
+  const cartao = (c) => {
+    const k = `qp-${c.id}`;
+    const corpo = c.id === "falta" ? corpoFaltaQp(c, q, ocupado) : c.id === "diferente" ? c.itens.length ? corpoDiferenteQp(c, ocupado) : [el("div", { class: "qp-texto", text: "Resultados iguais aos da casa. ✓" })] : corpoListaQp(c);
+    return el("details", { class: "card qp-c", "data-k": k, "data-cor": c.cor, style: `--c:${COR_QP[c.cor] ?? COR_QP.cinza}`, open: abertosUi.has(k), ontoggle: (e) => {
+      const s = e.currentTarget.querySelector(".qp-seta");
+      if (s) s.textContent = e.currentTarget.open ? "▾" : "▸";
+    } }, el("summary", {}, el("span", { class: "qp-ico", "aria-hidden": "true", text: c.icone }), el("span", { class: "qp-txt" }, el("b", { text: c.titulo }), el("small", { text: c.sub })), el("span", { class: "qp-n", text: String(c.n) }), el("span", { class: "qp-seta", "aria-hidden": "true", text: abertosUi.has(k) ? "▾" : "▸" })), el("div", { class: "qp-corpo" }, ...corpo));
+  };
+  return el("div", { id: "quadro-planilha" }, el("div", { class: "qp-cab" }, el("div", { class: "sec", text: "Planilha" }), q.atualizado ? el("span", { class: "qp-hora", text: `Atualizado ${q.atualizado}` }) : null), el("div", { class: "card qp-topo", id: "qp-topo" }, el("div", { class: "qp-topo-l" }, el("span", { class: "qp-ico", style: "--c:var(--ok)", "aria-hidden": "true", text: "✓" }), el("div", {}, el("h3", { text: "Leitura concluída" }), el("p", { text: q.frase }))), el("div", { class: "qp-barra", role: "img", "aria-label": q.barra.map((b) => b.texto).join(", ") }, ...q.barra.map((b) => el("i", { style: `--c:${COR_QP[b.cor]};flex:${b.n}` }))), el("div", { class: "qp-leg" }, ...q.barra.map((b) => el("span", { style: `--c:${COR_QP[b.cor]}`, text: b.texto })))), ...q.cartoes.map(cartao), q.notas.length ? el("div", { class: "qp-notas" }, ...q.notas.map((t) => el("div", { text: t }))) : null, st.qpAviso ? el("div", { class: "qp-aviso", id: "qp-aviso", role: "status" }, el("span", { text: st.qpAviso.texto }), st.qpAviso.chaves.length ? el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha(q.cartoes.find((c) => c.id === "diferente")?.itens.filter((l) => st.qpAviso.chaves.includes(l.chaveCorr)) ?? [], true) }) : null) : null);
 }
 function itemRelatorio(i) {
   const filhos = [el("div", { class: "rf-it-titulo", text: i.titulo })];

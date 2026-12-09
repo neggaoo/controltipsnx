@@ -5933,6 +5933,7 @@ function planilhaDaCasa(c, escolhidas, porMoeda = escolhidas) {
   const mesmas = porMoeda.filter((p) => p.moeda === c.moeda && p.id !== "manual");
   return mesmas.length === 1 ? mesmas[0] : null;
 }
+var RES_PS = { PENDENTE: "pending", GREEN: "green", RED: "red", VOID: "void", MEIO_GREEN: "half_green", MEIO_RED: "half_red", CASHOUT: "cashout" };
 var PARADAS = /* @__PURE__ */ new Set(["x", "vs", "v", "fc", "cf", "sc", "ac", "ec", "de", "da", "do", "das", "dos", "e", "the", "of", "club", "clube"]);
 var tokensNome = (s2) => s2.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9.]+/g, " ").split(" ").map((t) => t.replace(/^\.+|\.+$/g, "")).filter((t) => t && !PARADAS.has(t));
 var tokIgual = (a, b) => a === b || Math.min(a.length, b.length) >= 4 && !/\d/.test(a + b) && (a.startsWith(b) || b.startsWith(a));
@@ -6263,12 +6264,28 @@ function conferirProstake(leitura, casas, apostasApp, mes, filtro2, agora = Date
       const b = l.map((x) => ({ x, s: pontos(x, px) })).sort((a2, c) => c.s - a2.s)[0]?.x;
       return b ? { texto: `${diaBr(b.data.getTime())} · ${txtApp(b)}`, motivo: motivoPar(b, px) } : { texto: "", motivo: "nenhuma aposta desta casa na extensão em 5 dias (a extensão não leu este período?)" };
     };
+    const correcaoDaLinha = (ap, px, la, lp, oa) => {
+      if (la == null || lp == null || !ap.resultado || px.resultado === "PENDENTE") return {};
+      const casaRes = RES_PS[ap.resultado], plRes = RES_PS[px.resultado];
+      const resultados = { planilha: { res: plRes, lucro: lp }, casa: { res: casaRes, lucro: la }, dif: r2(la - lp) };
+      const mao = (semGravar) => ({ resultados, semGravar });
+      if (Math.abs(px.valor - ap.valor) > 0.015) return mao("valor diferente na planilha: corrija à mão");
+      if (ap.resultado === "CASHOUT" || px.resultado === "CASHOUT") return mao("cashout troca o valor da linha: corrija à mão");
+      if (ap.freebet) return mao("freebet: corrija à mão");
+      if (px.comissao != null && px.comissao !== 0) return mao("a linha tem comissão: corrija à mão");
+      if (casasDela.find((c) => c.id === ap.casaId)?.moeda !== p.moeda) return mao("casa e planilha em moedas diferentes: corrija à mão");
+      const novaOdd = oa != null && px.odd != null && Math.abs(oa - px.odd) > 0.02 && casaRes === "green";
+      if (casaRes === plRes && Math.abs(la - lp) < 5e-3 && !novaOdd) return mao("só a odd difere: corrija à mão");
+      const patch2 = { result: casaRes, profit_loss: la, commission_deducted: 0, ...novaOdd ? { odds: oa } : {} };
+      const desfazer2 = { result: plRes, profit_loss: r2(px.lucro), commission_deducted: 0, ...novaOdd ? { odds: px.odd } : {} };
+      return { resultados, gravar: { tipo: "corrigir", id: px.id, bankrollId: px.planilhaId, trava: plRes, patch: patch2 }, desfazer: desfazer2 };
+    };
     for (const ap of app) {
       const px = parDoApp.get(ap.id);
       const la = lucroApp(ap);
       if (!px) {
         if (emSobra.has(`a:${ap.id}`)) continue;
-        const curto = { casa: nomeDe(ap.casaId), data: ap.data.toISOString(), jogo: jogoApp(ap), valor: ap.valor, mercado: mercadoApp(ap), odd: oddFinal(ap) };
+        const curto = { casa: nomeDe(ap.casaId), data: ap.data.toISOString(), jogo: jogoApp(ap), valor: ap.valor, mercado: mercadoApp(ap), odd: oddFinal(ap), casaId: ap.casaId, apostaId: ap.idExterno || ap.id };
         if (cashoutDevolvido(ap)) {
           if (noMes(curto.data, ap.casaId)) informativos.push({ ...curto, tipo: "CASHOUT_DEVOLVIDO", impacto: 0, dif: "cashout pelo mesmo valor (lucro 0)", texto: `${txtApp(ap)}, cashout pelo mesmo valor apostado: não muda o lucro, não precisa planilhar` });
           continue;
@@ -6291,7 +6308,7 @@ function conferirProstake(leitura, casas, apostasApp, mes, filtro2, agora = Date
       }
       if (lugar(px.data, ap.casaId) === "fora") continue;
       const lp = lucroPs(px);
-      const base2 = { casa: nomeDe(ap.casaId), data: px.data, criadaEm: px.criadaEm, impacto: r2((la ?? 0) - (lp ?? 0)), jogo: px.evento, valor: ap.valor };
+      const base2 = { casa: nomeDe(ap.casaId), data: px.data, criadaEm: px.criadaEm, impacto: r2((la ?? 0) - (lp ?? 0)), jogo: px.evento, valor: ap.valor, casaId: ap.casaId, apostaId: ap.idExterno || ap.id };
       const difs = [];
       const centavos3 = Math.abs(px.valor - ap.valor) <= CENTAVOS + 1e-3 && la == null === (lp == null) && (la == null || Math.abs(la - lp) <= CENTAVOS * Math.max(1, (oddReal(ap.odd) ?? 1) - 1) + 1e-3);
       if (centavos3 && (Math.abs(px.valor - ap.valor) > 0.015 || la != null && Math.abs(la - lp) > 0.015)) {
@@ -6313,7 +6330,7 @@ function conferirProstake(leitura, casas, apostasApp, mes, filtro2, agora = Date
       else if (la != null && lp == null && !difs.length) poe({ ...base2, tipo: "FALTA_MARCAR", dif: `${NOME_RES[ap.resultado]} na casa × pendente na planilha`, texto: `${px.evento}, ${px.mercado}: ${NOME_RES[ap.resultado]} na casa (${la.toFixed(2)}) × pendente na planilha` }, ap.casaId);
       else {
         if (la == null !== (lp == null) || la != null && lp != null && Math.abs(la - lp) > 0.015) difs.push(`resultado casa ${resTxt(ap)}${la != null ? ` (${la.toFixed(2)})` : ""} × planilha ${NOME_RES[px.resultado]}${lp != null ? ` (${lp.toFixed(2)})` : ""}`);
-        if (difs.length) poe({ ...base2, tipo: "DIFERENTE", dif: difs.join("; "), texto: `${px.evento}, ${px.mercado}: ${difs.join("; ")}` }, ap.casaId);
+        if (difs.length) poe({ ...base2, tipo: "DIFERENTE", dif: difs.join("; "), texto: `${px.evento}, ${px.mercado}: ${difs.join("; ")}`, mercado: px.mercado || null, odd: px.odd, ...correcaoDaLinha(ap, px, la, lp, oa) }, ap.casaId);
       }
     }
     for (const px of psCasa) {
@@ -6908,9 +6925,9 @@ async function conferirLeituraProstake(db, respostas, agora = /* @__PURE__ */ ne
   const leitura = lerRedeProstake(respostas, await planilhasConferir(db), await planilhasPlanilhar(db));
   const planilhaVelha = !!refazer2 && refazer2.lidaEm < inicioDoMes(mesBrasilia(agora));
   if (!pontoForcado && !planilhaVelha) await virarMes(db, mesBrasilia(agora), agora);
-  const [casasDb, apostasDb, salvos, retidos] = await Promise.all([db.casa.findMany({ where: { arquivada: false }, select: { id: true, nome: true, moeda: true, planilhaProstake: true, leitor: true, status: true } }), db.movimentacao.findMany({ where: { tipo: "APOSTA", casa: { arquivada: false } }, select: { id: true, casaId: true, descricao: true, valor: true, odd: true, freebet: true, data: true, criadoEm: true, fechadaSemResultadoEm: true, resultadoDe: { select: { resultado: true, valor: true, criadoEm: true } } } }), lerFiltros(db), lerRetidos(db)]);
+  const [casasDb, apostasDb, salvos, retidos] = await Promise.all([db.casa.findMany({ where: { arquivada: false }, select: { id: true, nome: true, moeda: true, planilhaProstake: true, leitor: true, status: true } }), db.movimentacao.findMany({ where: { tipo: "APOSTA", casa: { arquivada: false } }, select: { id: true, idExterno: true, casaId: true, descricao: true, valor: true, odd: true, freebet: true, data: true, criadoEm: true, fechadaSemResultadoEm: true, resultadoDe: { select: { resultado: true, valor: true, criadoEm: true } } } }), lerFiltros(db), lerRetidos(db)]);
   const casas = casasDb.filter((c) => !ehOutros(c.nome)).map((c) => ({ id: c.id, nome: c.nome, moeda: c.moeda, planilha: c.planilhaProstake, dataEhJogo: c.leitor === "stake", ...c.leitor === "oddsturbo" ? { semJogo: true } : {}, ...ehRestrita(c, retidos) ? { restrita: true } : {} }));
-  const apostas = apostasDb.map((a) => ({ id: a.id, casaId: a.casaId, descricao: (a.descricao ?? "").replace(/^Colar página — /, ""), valor: Number(a.valor), odd: a.odd == null ? null : Number(a.odd), freebet: a.freebet, data: a.data, resultado: a.resultadoDe?.resultado ?? null, retorno: a.resultadoDe ? Number(a.resultadoDe.valor) : null, ...a.fechadaSemResultadoEm && !a.resultadoDe ? { foraDoEmJogo: true } : {} }));
+  const apostas = apostasDb.map((a) => ({ id: a.id, idExterno: a.idExterno, casaId: a.casaId, descricao: (a.descricao ?? "").replace(/^Colar página — /, ""), valor: Number(a.valor), odd: a.odd == null ? null : Number(a.odd), freebet: a.freebet, data: a.data, resultado: a.resultadoDe?.resultado ?? null, retorno: a.resultadoDe ? Number(a.resultadoDe.valor) : null, ...a.fechadaSemResultadoEm && !a.resultadoDe ? { foraDoEmJogo: true } : {} }));
   const mes = mesBrasilia(agora);
   const { filtro: filtro2, novas } = filtroEfetivo(salvos, leitura.escolhidas.map((p) => ({ nome: p.nome, reset: resetDe(leitura, p.id) })), agora);
   const ponto = pontoForcado ?? await pontoDePartida(db, mes);

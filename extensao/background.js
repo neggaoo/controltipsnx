@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -1884,7 +1884,8 @@ async function avisarApp(appTabId, msg) {
   });
 }
 const nomeDe = (p) => p.titulo || new URL(p.url).hostname;
-async function lerUmaPagina(pagina, aoMudar, ctx = {}) {
+async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
+}) {
   const lidas = [];
   const agora = () => (/* @__PURE__ */ new Date()).toISOString();
   const pronto = prontoDaCasa(pagina.url);
@@ -1895,6 +1896,7 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}) {
       await abrirNoQuadro(tab.id, pagina.url);
     } else tab = await abrirAbaFundo(pagina.url, false);
     await esperarCarregar(tab.id);
+    fase("esperar pronto");
     let estavel = await esperarPronto(tab.id, pronto);
     if (!estavel && rapidoVez) {
       registrarFrente(pagina.url, "esperou escondida");
@@ -1905,7 +1907,9 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}) {
         return esperarPronto(tab.id, pronto, 8e3);
       });
     }
+    fase("esperar saldo");
     const saldoEspera = await esperarSaldo(tab.id, pagina.url);
+    fase("ler");
     const instavel = (ok) => ok ? {} : { problema: "leitura instável (a página não parou de mudar), confira" };
     const endereco = () => rodarNaAba(tab.id, () => location.pathname);
     const inicio = await endereco();
@@ -2231,6 +2235,7 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}) {
       const ok = await esperarPronto(tab.id, null);
       lidas.push(await lerComDetalhes(passo, { aba, ...instavel(ok), ...passo.soAmostra ? { soAmostra: true } : {} }));
       if (passo.abrirResolvidas) {
+        fase("detalhes");
         await antesDeClicar();
         const r = await chrome.scripting.executeScript({ target: alvoDe(tab.id), func: abrirResolvidasOddsTurbo, args: [PROIBIDO.source, 20, 2500, 3e4] }).then(([x]) => x?.result ?? null).catch((e) => ({ detalhes: [], cartoes: 0, diag: `falhou: ${String(e?.message ?? e).slice(0, 100)}` }));
         const lida = lidas.at(-1);
@@ -2484,18 +2489,23 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     const paraQuadro = ler.filter(vaiAoQuadro);
     const hostsQuadro = paraQuadro.length ? await prepararQuadroCasas(paraQuadro) : null;
     const chavesQuadro = [];
+    const ordem = ordemDeComeco(ler, anteriores, ESTIMATIVA_PADRAO);
+    const fasesPorPagina = [];
     const trabalhador = async () => {
       while (proxima < ler.length && !parar) {
-        const i = proxima++;
+        const i = ordem[proxima++];
         const p = ler[i];
         const k = chaveCasa(p);
         const t0 = Date.now();
         atuais.set(i, { rotulo: nomeDe(p), inicio: t0 });
         Object.assign(porCasa[k], { estado: "lendo", rotulo: nomeDe(p) });
         avisar();
+        const marcas = [{ nome: "abrir", t: t0 }];
+        const fase = (nome) => marcas.push({ nome: String(nome).slice(0, 36), t: Date.now() });
         const aoMudar = (rotulo) => {
           atuais.set(i, { rotulo, inicio: t0 });
           porCasa[k].rotulo = rotulo;
+          fase(nomeDaFase(rotulo));
         };
         let lidas2 = null;
         if (hostsQuadro?.has(new URL(p.url).hostname) && vaiAoQuadro(p)) {
@@ -2507,19 +2517,20 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
           if (!lidas2 && parar) lidas2 = [{ url: p.url, titulo: p.titulo, texto: "", problema: "Leitura parada pela janela da extensão (não lida).", lidaEm: (/* @__PURE__ */ new Date()).toISOString() }];
           if (!lidas2) {
             aoMudar(`${nomeDe(p)}: pela aba (quadro: ${dq.motivo})`);
-            lidas2 = await lerUmaPagina(p, aoMudar, ctx);
+            lidas2 = await lerUmaPagina(p, aoMudar, ctx, fase);
             for (const l of lidas2) l.aviso = [l.aviso, `quadro invisível falhou (${dq.motivo}); lida pela aba`].filter(Boolean).join(" | ");
           }
         }
-        if (!lidas2) lidas2 = await lerUmaPagina(p, aoMudar, ctx);
+        if (!lidas2) lidas2 = await lerUmaPagina(p, aoMudar, ctx, fase);
         for (let r = 0; r < ESPERAS_REPETIR.length && !parar && repetirLeitura(lidas2); r++) {
           aoMudar(`${nomeDe(p)}: o navegador estava ocupado, tentando de novo (${r + 2}ª vez)`);
           await dormir(ESPERAS_REPETIR[r]);
-          lidas2 = await lerUmaPagina(p, aoMudar, ctx);
+          lidas2 = await lerUmaPagina(p, aoMudar, ctx, fase);
           if (!repetirLeitura(lidas2)) for (const l of lidas2) l.aviso = [l.aviso, `lida na ${r + 2}ª tentativa (antes: navegador ocupado)`].filter(Boolean).join(" | ");
         }
         resultados[i] = p.casaId ? lidas2.map((l) => ({ ...l, casaId: p.casaId })) : lidas2;
         tempos[i] = Math.max(1, Date.now() - t0);
+        fasesPorPagina.push({ pagina: nomeDe(p), fases: marcas.map((m, j) => ({ nome: m.nome, ms: (marcas[j + 1]?.t ?? Date.now()) - m.t })) });
         atuais.delete(i);
         feitas++;
         const c = porCasa[k];
@@ -2548,7 +2559,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
       for (const [k, c] of Object.entries(porCasa)) if (c.feitas) statusCasas[k] = { em: Date.now(), ok: !c.erro, aviso: c.erro };
       await chrome.storage.local.set({ statusCasas });
     }
-    const naoLidas = parar ? ler.slice(proxima).map((p) => ({ url: p.url, nome: nomeDe(p), motivo: "parado pela janela da extensão" })) : [];
+    const naoLidas = parar ? ordem.slice(proxima).map((i) => ler[i]).map((p) => ({ url: p.url, nome: nomeDe(p), motivo: "parado pela janela da extensão" })) : [];
     const lote = crypto.randomUUID();
     const leituras = { lote, criadoEm: Date.now(), paginas: lidas, totalMs: Date.now() - comeco, tempos: ler.map((p, i) => ({ url: p.url, nome: nomeDe(p), ms: tempos[i] })).filter((t) => t.ms).sort((a, b) => b.ms - a.ms), puladas: [...puladas.map((p) => ({ url: p.url, nome: nomeDe(p), motivo: p.motivo })), ...naoLidas], prostake: comProstake && !parar ? "lendo" : opcoes.prostake === true ? "nao-lido" : "desligado", ...soPlanilhar ? { planilhador: soPlanilhar.id, botao: soPlanilhar.botao } : {}, rapido: rapidoVez };
     const guardarLote = (l) => LOTE.set(soPlanilhar ? { resumoPlanilhador: l } : noPainel ? { resumoPainel: l } : { leituras: l });
@@ -2585,7 +2596,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     } else if (!noPainel) await guardarCasas();
     if (!noPainel) await casasProntas();
     paraEntregar = noPainel ? null : { appTabId, appUrl, lote };
-    enviarTempos(appUrl, { rapido: rapidoVez, botao: soPlanilhar ? ["corrigir", "conferir"].includes(soPlanilhar.botao) ? soPlanilhar.botao : "planilhar" : soCasa ? "casa" : "atualizar", totalMs: Date.now() - comeco, etapas: [{ nome: "ler casas", ms: leituras.totalMs }, ...leituras.tempos.map((t) => ({ nome: String(t.nome ?? "?"), ms: t.ms })), ...psMs != null ? [{ nome: psNome, ms: psMs }] : [], ...etapasAcessoAba(lidas)] });
+    enviarTempos(appUrl, { rapido: rapidoVez, botao: soPlanilhar ? ["corrigir", "conferir"].includes(soPlanilhar.botao) ? soPlanilhar.botao : "planilhar" : soCasa ? "casa" : "atualizar", totalMs: Date.now() - comeco, etapas: [{ nome: "ler casas", ms: leituras.totalMs }, ...leituras.tempos.map((t) => ({ nome: String(t.nome ?? "?"), ms: t.ms })), ...psMs != null ? [{ nome: psNome, ms: psMs }] : [], ...etapasAcessoAba(lidas), ...etapasDasFases(fasesPorPagina, Math.max(0, 60 - 1 - leituras.tempos.length - (psMs != null ? 1 : 0) - etapasAcessoAba(lidas).length))] });
     atualizarIcone().catch(() => {
     });
     return { ok: true, lidas: lidas.length };
@@ -2709,7 +2720,7 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   if (msg?.tipo === "prostake-gravar" && doPainelLateral && Array.isArray(msg.itens) && msg.itens.some((i) => i?.tipo === "corrigir-grupo" || i?.tipo === "excluir-grupo")) return void responder({ erro: "item inválido" });
   if (msg?.tipo === "prostake-gravar" && doPainelLateral && Array.isArray(msg.itens) && msg.itens.some((i) => /-conferir$/.test(String(i?.tipo)))) {
     const conf = msg.itens.filter((i) => /-conferir$/.test(String(i?.tipo)));
-    const ok = conf.length === msg.itens.length && conf.length <= 50 && conf.every((i) => ["corrigir-conferir", "excluir-conferir"].includes(i.tipo) && typeof i.id === "string" && typeof i.bankrollId === "string" && typeof i.trava === "string") && new Set(conf.map((i) => i.id)).size === conf.length;
+    const ok = conf.length === msg.itens.length && conf.length <= 50 && conf.every((i) => ["corrigir-conferir", "excluir-conferir"].includes(i.tipo) && typeof i.id === "string" && typeof i.bankrollId === "string" && typeof i.trava === "string" && (i.travaLucro === void 0 || typeof i.travaLucro === "number" && Number.isFinite(i.travaLucro))) && new Set(conf.map((i) => i.id)).size === conf.length;
     if (!ok) return void responder({ erro: "lista do Conferir inválida (nada foi gravado)" });
   }
   if (msg?.tipo === "prostake-gravar" && doPainelLateral && Array.isArray(msg.itens) && msg.itens.length && msg.itens.length <= 200) {

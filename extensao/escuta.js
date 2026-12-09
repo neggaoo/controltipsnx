@@ -70,7 +70,8 @@
         else if (!Array.isArray(j) || j.length !== 1) r.erro = Array.isArray(j) && !j.length ? "a linha mudou na planilha (jogo ou mercado diferente do lido): não mexi" : `o ProStake mudou ${Array.isArray(j) ? j.length : "?"} linha(s) em vez de 1`;
         else r.ok = true;
       } else if ((it?.tipo === "corrigir-conferir" || it?.tipo === "excluir-conferir") && ID_OK.test(String(it.id ?? "")) && ID_OK.test(String(it.bankrollId ?? "")) && TRAVAS_CONFERIR.has(it.trava) && (it.tipo === "excluir-conferir" || patchConferirOk(it.patch))) {
-        const q = new URLSearchParams([["id", `eq.${it.id}`], ["bankroll_id", `eq.${it.bankrollId}`], ["result", `eq.${it.trava}`], ...it.tipo === "excluir-conferir" ? donoPs : []]);
+        const travaLucro = it.tipo === "corrigir-conferir" && typeof it.travaLucro === "number" && Number.isFinite(it.travaLucro) ? [["profit_loss", `gte.${(it.travaLucro - 5e-3).toFixed(3)}`], ["profit_loss", `lte.${(it.travaLucro + 5e-3).toFixed(3)}`]] : [];
+        const q = new URLSearchParams([["id", `eq.${it.id}`], ["bankroll_id", `eq.${it.bankrollId}`], ["result", `eq.${it.trava}`], ...travaLucro, ...it.tipo === "excluir-conferir" ? donoPs : []]);
         const corpo = it.tipo === "excluir-conferir" ? void 0 : JSON.stringify(Object.fromEntries(Object.entries(it.patch).filter(([k]) => CAMPOS_CONFERIR.has(k))));
         resp = await fetchOriginal.call(window, `${sessaoPs.base}/rest/v1/bets?${q}`, { method: it.tipo === "excluir-conferir" ? "DELETE" : "PATCH", headers: { ...cab, Prefer: "return=representation" }, ...corpo ? { body: corpo } : {}, signal: AbortSignal.timeout(2e4) });
         const j = await resp.json().catch(() => null);
