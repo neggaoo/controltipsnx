@@ -1,0 +1,31 @@
+
+:root {
+  --bg: #0f1620;        
+  --card: #16202c;      
+  --card2: #16202c;
+  --border: #243244;    
+  --border-forte: #33465e;
+  --muted: #243244;
+  --fg: #e6edf5;        
+  --mfg: #8a9aae;       
+  --faint: #7d8da1;     
+  --primary: #6fa8dc;   
+  --ok: #7bc4a4;        
+  --pfg: #0f1620;       
+  --warn: #e3b66b;      
+  --danger: #e08a7e;    
+  --info: #6fa8dc;      
+  --okbg: color-mix(in srgb, var(--ok) 10%, transparent);
+  --warn-bg: color-mix(in srgb, var(--warn) 10%, transparent);
+  --erbg: color-mix(in srgb, var(--danger) 10%, transparent);
+  
+  --casa-salvia: #7bc4a4; --casa-ambar: #e3b66b; --casa-terracota: #e08a7e; --casa-lavanda: #6fa8dc; --casa-areia: #a9b8c9;
+  --raio: 12px;
+  
+  --fonte: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+  --jogo: #ffffff;       
+  --linha2: #c4d0dd;     
+  --mercado: #9fcdf5;    
+  
+  --casa-laranja: #f0a35e; --casa-rosa: #e891b0; --casa-amarelo: #e6d06b; --casa-lilas: #b3a3f0; --casa-azul: #6fa8dc;
+}

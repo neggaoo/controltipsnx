@@ -1,0 +1,4 @@
+# Cópias de segurança e amostras têm dados pessoais: nunca publicar.
+banca-copia-*.json
+amostra-*.txt
+*.zip

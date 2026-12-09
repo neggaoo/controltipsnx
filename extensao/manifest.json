@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Banca: controle de casas",
+  "version": "1.1.0",
+  "description": "Lê as suas casas de apostas, confere com a sua planilha e mostra se o dinheiro bate. Tudo fica no seu navegador.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Banca",
+    "default_icon": {
+      "16": "icones/icone-16.png",
+      "32": "icones/icone-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms",
+    "notifications",
+    "activeTab",
+    "sidePanel",
+    "downloads",
+    "unlimitedStorage",
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "https://api.coinmarketcap.com/*",
+    "https://economia.awesomeapi.com.br/*",
+    "https://olinda.bcb.gov.br/*"
+  ],
+  "icons": {
+    "16": "icones/icone-16.png",
+    "32": "icones/icone-32.png",
+    "48": "icones/icone-48.png",
+    "128": "icones/icone-128.png"
+  },
+  "side_panel": {
+    "default_path": "painel.html"
+  },
+  "short_name": "Banca",
+  "minimum_chrome_version": "120"
+}

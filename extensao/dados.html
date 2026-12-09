@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Banca: meus dados</title>
+    <style>
+      @font-face { font-family: Inter; src: url(fonts/inter-latin.woff2) format("woff2"); font-weight: 400 800; }
+      :root { --fg: #eef1f5; --card: #12151a; --mfg: #8b94a1; --border: #242a32; --primary: #22c55e; --warn: #9fb4ff; --danger: #f2555a; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #0b0d10; color: var(--fg); font: 14px/1.5 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+      main { max-width: 720px; margin: 0 auto; padding: 24px 16px 60px; }
+      h1 { font-size: 20px; } h2 { font-size: 15px; margin: 28px 0 8px; }
+      .card { border: 1px solid var(--border); background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+      .lin { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; } .lin span:last-child { text-align: right; }
+      small, .mut { color: var(--mfg); } .ok { color: var(--primary); } .av { color: var(--warn); }
+      button, select, input { font: inherit; color: inherit; background: #242a32; border: 1px solid var(--border); border-radius: 9px; padding: 6px 12px; }
+      button { cursor: pointer; } button.prim { background: var(--primary); color: #06210f; font-weight: 700; } button.perigo { color: var(--danger); }
+      .bts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <main id="main">Carregando…</main>
+    <script type="module" src="dados.js"></script>
+  </body>
+</html>
