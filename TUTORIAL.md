@@ -9,7 +9,7 @@ Para quem nunca usou. Funciona no computador, no Google Chrome (também no Brave
 1. Nesta página do GitHub, clique no botão verde **Code** e depois em **Download ZIP**.
 2. Na pasta Downloads, clique com o botão direito no arquivo baixado e escolha **Extrair tudo**.
    Extraia num lugar que você **não vai apagar** (por exemplo, em Documentos).
-3. Dentro do que foi extraído existe uma pasta chamada **extensao** (é a que tem o arquivo `manifest.json` dentro).
+3. Abra o que foi extraído: aparece a pasta **controltipsnx-main** (às vezes uma dentro da outra, com o mesmo nome). Dentro dela está a pasta **extensao** (é a que tem o arquivo `manifest.json` dentro).
 4. No Chrome, digite na barra de endereço `chrome://extensions` e aperte Enter.
    (No Brave: `brave://extensions`. No Edge: `edge://extensions`.)
 5. Ligue o **Modo do desenvolvedor** (chave no canto de cima, à direita).
