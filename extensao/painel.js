@@ -36,6 +36,19 @@ const CSS_QUADRO = `
 .qp-ign{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:10px}.qp-ign>b{font-size:12.5px;font-weight:600}
 .qp-ign-l{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px}.qp-ign-l:first-of-type{border-top:0}
 .qp-aviso{margin:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--ok);font-size:13px}
+.qp-sec{display:flex;align-items:center;gap:8px;margin:14px 0 6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mfg)}.qp-sec::after{content:"";flex:1;height:1px;background:var(--border)}.qp-sec:first-child{margin-top:4px}
+.qp-pill{background:var(--border);color:var(--fg);border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:0}.qp-sec-t{color:var(--mfg);font-size:12.5px;line-height:1.45;margin:0 0 2px}
+.qp-vermais{display:block;width:100%;margin:8px 0 4px;padding:9px;border:1px dashed var(--border-forte);border-radius:10px;background:transparent;color:var(--info);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.qp-cmp{display:grid;grid-template-columns:1fr auto 1fr;gap:2px 12px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:8px}.qp-cmp small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg)}
+.qp-cmp b{font-size:14.5px;font-weight:700;color:var(--fg)}.qp-cmp b.verde{color:var(--ok)}.qp-cmp b.vermelho{color:var(--danger)}.qp-cmp b.ambar{color:var(--warn)}
+.qp-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.qp-tag{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--t) 45%,transparent);color:var(--t);background:color-mix(in srgb,var(--t) 10%,transparent);white-space:nowrap}
+.qp-frase{font-size:13px;color:var(--linha2);margin-top:4px;line-height:1.45}.qp-frase b{color:var(--fg)}
+.qp-det{border:1px solid var(--border);border-radius:10px;padding:6px 12px 10px;margin-top:8px}.qp-det h4{margin:8px 0 6px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mfg);font-weight:700}
+.qp-ids{display:flex;flex-wrap:wrap;gap:4px}.qp-ids code{font:12px ui-monospace,Consolas,monospace;background:var(--border);color:var(--fg);padding:2px 6px;border-radius:5px}
+.qp-pl{display:grid;grid-template-columns:44px 1fr auto;gap:2px 10px;padding:7px 0;border-top:1px solid var(--border);font-size:12.5px}.qp-pl .d{color:var(--mfg);font-size:12px;line-height:1.35}.qp-pl .j{color:var(--fg)}.qp-pl .m{color:var(--mercado)}
+.qp-rp{align-self:start;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--t) 45%,transparent);color:var(--t);background:color-mix(in srgb,var(--t) 10%,transparent)}
+.qp-sel{border-left:2px solid var(--border-forte);padding-left:10px;margin-top:6px;font-size:12.5px}.qp-sel div{margin:2px 0}.qp-sel b{color:var(--fg);font-weight:600}.qp-sel span{color:var(--mercado)}
+.qp-bot.esp{justify-content:space-between;align-items:center}.qp-bot-d{display:flex;gap:8px;align-items:center}
 .qp-aviso .qp-link{color:var(--ok);font-weight:600}.qp-erro{color:var(--danger);font-size:12px;margin-top:8px}.qp-plan{margin:0 14px 10px;padding:10px 14px;font-size:13px}.qp-plan .qp-link{font-weight:600}.qp-notas{margin:0 14px 8px;color:var(--mfg);font-size:11.5px;line-height:1.5}
 `;
 document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_CALMA + CSS_QUADRO }));
@@ -931,7 +944,7 @@ function cartaoManchete(relatorio, final) {
   out.push(conta);
   return el("div", { id: "resumo-topo" }, ...out);
 }
-const COR_QP = { verde: "var(--ok)", ambar: "var(--warn)", vermelho: "var(--danger)", azul: "var(--info)", roxo: "var(--casa-lilas)", cinza: "var(--casa-areia)", laranja: "var(--casa-laranja)" };
+const COR_QP = { verde: "var(--ok)", ambar: "var(--warn)", vermelho: "var(--danger)", azul: "var(--info)", roxo: "var(--casa-lilas)", cinza: "var(--casa-areia)", laranja: "var(--casa-laranja)", teal: "var(--casa-teal)" };
 const CORES_CASA = ["var(--warn)", "var(--ok)", "var(--info)", "var(--casa-lilas)", "var(--casa-rosa)", "var(--casa-laranja)"];
 const corDaCasa = (nome) => CORES_CASA[[...String(nome)].reduce((h, c) => h * 31 + c.charCodeAt(0) >>> 0, 7) % CORES_CASA.length];
 const ID_CARTAO_QP = { SO_NA_CASA: "falta", DIFERENTE: "diferente", SEM_RESULTADO_NA_CASA: "semres" };
@@ -960,8 +973,9 @@ function desfazerIgnorada(chave) {
 function copiarTexto(b, texto) {
   navigator.clipboard?.writeText(texto).then(() => b.textContent = "Copiado ✓").catch(() => b.textContent = "Selecione e copie");
 }
-async function corrigirNaPlanilha(linhas, desfazer = false) {
+async function corrigirNaPlanilha(linhas, desfazer = false, origem = "diferente") {
   if (st.qpGravando) return;
+  st.qpOrigem = origem;
   const itens = desfazer ? itensDesfazerPlanilha(linhas) : itensCorrigirPlanilha(linhas);
   if (!itens.length) return;
   st.qpGravando = desfazer ? "Desfazendo…" : `Corrigindo ${itens.length} na planilha…`;
@@ -1018,7 +1032,7 @@ function corpoDiferenteQp(c, ocupado) {
     const pe = l.corrigida ? el("div", { class: "qp-gravado" }, el("span", { text: "✓ Gravado na planilha" }), el("button", { type: "button", class: "qp-link sub", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha([l], true) })) : el("div", { class: "qp-bot" }, el("button", { type: "button", class: "qp-btn", text: "Ignorar", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }), l.podeCorrigir ? el("button", { type: "button", class: "qp-btn verde", text: "✎ Corrigir na planilha", disabled: ocupado, onclick: () => corrigirNaPlanilha([l]) }) : el("span", { class: "qp-dif-t", text: `Corrigir à mão: ${l.semGravar ?? "sem os dados da linha"}` }));
     filhos.push(el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l), l.antes ? caixa2 : el("div", { class: "qp-dif-t", text: l.bruto?.dif ?? "" }), pe));
   }
-  if (st.qpErro) filhos.push(el("div", { class: "qp-erro", role: "alert", text: st.qpErro }));
+  if (st.qpErro && (st.qpOrigem ?? "diferente") === "diferente") filhos.push(el("div", { class: "qp-erro", role: "alert", text: st.qpErro }));
   filhos.push(el("div", { class: "qp-nota", text: "🔒 Nada é gravado sem o seu clique. Dá para desfazer depois." }));
   return filhos;
 }
@@ -1069,12 +1083,77 @@ function botoesAtualizarQp(lista) {
     return b;
   }));
 }
+const COR_TAG = { verde: "var(--ok)", vermelho: "var(--danger)", cinza: "var(--mfg)", ambar: "var(--warn)", roxo: "var(--casa-lilas)", laranja: "var(--casa-laranja)", teal: "var(--casa-teal)" };
+const RES_ROTULO = { void: "Anulada", green: "Green", red: "Red", half_green: "½ green", half_red: "½ red", cashout: "Cashout", pending: "Pendente" };
+const corRes = (r) => /green/.test(r ?? "") ? "verde" : /red/.test(r ?? "") ? "vermelho" : r === "pending" ? "ambar" : "cinza";
+const tagQp = (cor, texto) => el("span", { class: "qp-tag", style: `--t:${COR_TAG[cor] ?? COR_TAG.cinza}`, text: texto });
+const seloCasaQp = (casa) => el("span", { class: "qp-casa", style: `--cc:${corDaCasa(casa)}`, text: casa });
+const qpVer = /* @__PURE__ */ new Set();
+const qpDet = /* @__PURE__ */ new Set();
+const qpDifFechado = /* @__PURE__ */ new Set();
+function verMaisQp(chave, itens, desenhar, limite = 2) {
+  const tudo = qpVer.has(chave);
+  const out = (tudo ? itens : itens.slice(0, limite)).map(desenhar);
+  if (!tudo && itens.length > limite) out.push(el("button", { type: "button", class: "qp-vermais", "data-ver": chave, text: `Ver mais ${itens.length - limite}`, onclick: () => (qpVer.add(chave), render()) }));
+  return out;
+}
+function peDiferenteQp(l, ocupado, origem) {
+  return l.corrigida ? el("div", { class: "qp-gravado" }, el("span", { text: "✓ Gravado na planilha" }), el("button", { type: "button", class: "qp-link sub", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha([l], true, origem) })) : el("div", { class: "qp-bot" }, el("button", { type: "button", class: "qp-btn", text: "Ignorar", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }), l.podeCorrigir ? el("button", { type: "button", class: "qp-btn verde", text: "✎ Corrigir na planilha", disabled: ocupado, onclick: () => corrigirNaPlanilha([l], false, origem) }) : el("span", { class: "qp-dif-t", text: `Corrigir à mão: ${l.semGravar ?? "sem os dados da linha"}` }));
+}
+function itemDifSobraQp(l, ocupado, origem) {
+  const cmp = l.antes ? el("div", { class: "qp-cmp" }, el("div", {}, el("small", { text: l.corrigida ? "Antes" : "Planilha" }), el("b", { class: corRes(l.resPl), text: l.antes })), el("span", { class: "qp-seta2", text: l.corrigida ? "→" : "≠" }), el("div", {}, el("small", { text: l.corrigida ? "Agora" : "Na casa" }), el("b", { class: corRes(l.resCasa), text: l.depois ?? "" }))) : el("div", { class: "qp-dif-t", text: l.bruto?.dif ?? "" });
+  const tags = l.resCasa && l.resPl ? el("div", { class: "qp-tags" }, tagQp(corRes(l.resCasa), `${l.resCasa === "void" ? "⊘ " : ""}${RES_ROTULO[l.resCasa] ?? l.resCasa} na casa`), tagQp(corRes(l.resPl), `${RES_ROTULO[l.resPl] ?? l.resPl} na planilha`)) : null;
+  return el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l), cmp, tags, peDiferenteQp(l, ocupado, origem));
+}
+function grupoSemNomeQp(cartaoId, g, ocupado) {
+  const k = `${cartaoId}|${g.chave}`;
+  const aberto = qpDet.has(k);
+  const linhaPl = (p) => el("div", { class: "qp-pl" }, el("div", { class: "d" }, p.dia, p.hora ? el("br") : null, p.hora), el("div", {}, el("div", { class: "j", text: p.jogo }), p.mercado ? el("div", { class: "m", text: p.mercado }) : null), p.res ? el("span", { class: "qp-rp", style: `--t:${COR_TAG[p.resTipo] ?? COR_TAG.cinza}`, text: p.res }) : el("span"));
+  const det = aberto ? el("div", { class: "qp-det" }, el("h4", { text: `IDs na casa (${g.ids.length})` }), el("div", { class: "qp-ids" }, ...g.ids.map((id) => el("code", { text: id }))), el("h4", { text: `Na planilha com mesmo valor e data (${g.nPl})` }), ...verMaisQp(`${k}|pl`, g.planilha, linhaPl, 3), g.planilhaFora ? el("div", { class: "qp-sec-t", text: `+${g.planilhaFora} na planilha` }) : null, el("p", { class: "qp-sec-t", style: "margin-top:8px", text: "Valor e data iguais: não dá para separar qual é qual. Se precisar, confira na casa pelo id." })) : null;
+  const bc = aberto ? el("button", { type: "button", class: "qp-btn", text: "Copiar ids", onclick: () => copiarTexto(bc, g.ids.join(", ")) }) : null;
+  const alternar = () => {
+    if (aberto) qpDet.delete(k);
+    else {
+      qpDet.add(k);
+      qpDifFechado.add(cartaoId);
+    }
+    render();
+  };
+  return el("div", { class: "qp-it", "data-qp": g.chave }, el("div", { class: "qp-l1" }, seloCasaQp(g.casa), el("span", { text: g.cabeca })), el("div", { class: "qp-jogo", text: g.titulo }), el("div", { class: "qp-frase" }, ...g.frase.map((p) => typeof p === "string" ? p : el("b", { text: p.b }))), el("div", { class: "qp-tags" }, tagQp("ambar", "? Sem nome do jogo"), tagQp("roxo", `${g.nCasa} casa × ${g.nPl} planilha`)), det, el("div", { class: "qp-bot" }, el("button", { type: "button", class: "qp-link", "data-detalhes": "", text: aberto ? "Ocultar detalhes ▴" : "Detalhes ▾", onclick: alternar }), bc, el("button", { type: "button", class: "qp-btn", text: "Marcar ok", disabled: ocupado, onclick: () => marcarIgnoradas([g]) })));
+}
+function itemSemJogoQp(cartaoId, x, ocupado) {
+  const lanc = x.tipo === "LANCADA_A_MAO";
+  const k = `${cartaoId}|sel|${x.chave}`;
+  const tudo = qpVer.has(k);
+  const sels = x.selecoes.length ? el("div", { class: "qp-sel" }, ...(tudo ? x.selecoes : x.selecoes.slice(0, 3)).map((s) => el("div", {}, el("b", { text: s.nome }), s.mercados.length ? el("span", { text: ` · ${s.mercados.join(" · ")}` }) : null))) : null;
+  const mais = x.selecoes.length > 3 && !tudo ? el("button", { type: "button", class: "qp-link", text: `+${x.selecoes.length - 3} seleções ▾`, onclick: () => (qpVer.add(k), render()) }) : null;
+  const bc = x.copiar ? el("button", { type: "button", class: "qp-btn", text: "Copiar", onclick: () => copiarTexto(bc, x.copiar) }) : null;
+  return el("div", { class: "qp-it", "data-qp": x.chave }, el("div", { class: "qp-l1" }, seloCasaQp(x.casa), el("span", { text: x.quando }), tagQp(lanc ? "teal" : "laranja", lanc ? "✋ Lançada à mão" : "↗ Fora da lista")), el("div", { class: "qp-jogo", text: x.titulo }), x.mercado ? el("div", { class: "qp-merc", text: x.mercado }) : null, sels, el("div", { class: `qp-bot${mais ? " esp" : ""}` }, mais, el("span", { class: "qp-bot-d" }, bc, el("button", { type: "button", class: "qp-btn", text: "Marcar ok", disabled: ocupado, onclick: () => marcarIgnoradas([x]) }))));
+}
+function corpoSecoesQp(c, ocupado) {
+  if (!c.secoes.length) return [el("div", { class: "qp-texto", text: "Nada aqui. ✓" }), c.nota ? el("div", { class: "qp-nota", text: c.nota }) : null];
+  const out = [];
+  for (const s of c.secoes) {
+    const n = s.grupos?.length ?? s.itens.length;
+    out.push(el("div", { class: "qp-sec", "data-sec": s.id }, el("span", { text: s.titulo }), el("span", { class: "qp-pill", text: String(n) })));
+    if (s.texto) out.push(el("p", { class: "qp-sec-t", text: s.texto }));
+    const chave = `${c.id}|${s.id}`;
+    if (s.id === "dif" && qpDifFechado.has(c.id)) out.push(el("button", { type: "button", class: "qp-vermais", "data-ver": chave, text: `Ver ${n} ${n === 1 ? "aposta" : "apostas"}`, onclick: () => (qpDifFechado.delete(c.id), render()) }));
+    else if (s.grupos) out.push(...s.grupos.map((g) => grupoSemNomeQp(c.id, g, ocupado)));
+    else if (s.id === "dif") out.push(...verMaisQp(chave, s.itens, (l) => itemDifSobraQp(l, ocupado, c.id)));
+    else if (c.id === "semjogo") out.push(...verMaisQp(chave, s.itens, (x) => itemSemJogoQp(c.id, x, ocupado)));
+    else out.push(...corpoListaQp({ itens: s.itens }));
+  }
+  if (st.qpErro && st.qpOrigem === c.id) out.push(el("div", { class: "qp-erro", role: "alert", text: st.qpErro }));
+  if (c.nota) out.push(el("div", { class: "qp-nota", text: c.nota }));
+  return out;
+}
 function quadroPlanilhaEl(r) {
   const q = quadroPlanilha(r, { atualizadoEm: st.resumo?.criadoEm ?? null, ignoradas: st.ign, feitos: st.feitosPl, lidos: st.lidos });
   const ocupado = !!st.qpGravando;
   const cartao = (c) => {
     const k = `qp-${c.id}`;
-    const corpo = c.id === "diferente" ? [...c.itens.length ? corpoDiferenteQp(c, ocupado) : [el("div", { class: "qp-texto", text: "Resultados iguais aos da casa. ✓" })], listaIgnoradasQp(q, ocupado)] : c.id === "semres" && c.atualizar?.length ? [botoesAtualizarQp(c.atualizar), ...corpoListaQp(c)] : corpoListaQp(c);
+    const corpo = c.secoes ? corpoSecoesQp(c, ocupado) : c.id === "diferente" ? [...c.itens.length ? corpoDiferenteQp(c, ocupado) : [el("div", { class: "qp-texto", text: "Resultados iguais aos da casa. ✓" })], listaIgnoradasQp(q, ocupado)] : c.id === "semres" && c.atualizar?.length ? [botoesAtualizarQp(c.atualizar), ...corpoListaQp(c)] : corpoListaQp(c);
     return el("details", { class: "card qp-c", "data-k": k, "data-cor": c.cor, style: `--c:${COR_QP[c.cor] ?? COR_QP.cinza}`, open: abertosUi.has(k), ontoggle: (e) => {
       const s = e.currentTarget.querySelector(".qp-seta");
       if (s) s.textContent = e.currentTarget.open ? "▾" : "▸";
@@ -1082,7 +1161,7 @@ function quadroPlanilhaEl(r) {
   };
   return el("div", { id: "quadro-planilha" }, el("div", { class: "qp-cab" }, el("div", { class: "sec", text: "Planilha" }), q.atualizado ? el("span", { class: "qp-hora", text: `Atualizado ${q.atualizado}` }) : null), el("div", { class: "card qp-topo", id: "qp-topo" }, el("div", { class: "qp-topo-l" }, el("span", { class: "qp-ico", style: "--c:var(--ok)", "aria-hidden": "true", text: "✓" }), el("div", {}, el("h3", { text: "Leitura concluída" }), el("p", { text: q.frase }))), el("div", { class: "qp-barra", role: "img", "aria-label": q.barra.map((b) => b.texto).join(", ") }, ...q.barra.map((b) => el("i", { style: `--c:${COR_QP[b.cor]};flex:${b.n}` }))), el("div", { class: "qp-leg" }, ...q.barra.map((b) => el("span", { style: `--c:${COR_QP[b.cor]}`, text: b.texto })))), q.paraPlanilhar ? el("div", { class: "card qp-plan", id: "qp-para-planilhar" }, el("span", { text: `${q.paraPlanilhar} → ` }), el("button", { type: "button", class: "qp-link", id: "qp-abrir-planilhar", text: "abra o Planilhar", onclick: (e) => chrome.runtime.sendMessage({ tipo: "planilhador-iniciar", botao: "planilhar" }).then((r2) => {
     if (r2 && !r2.ok) e.target.textContent = r2.erro || "Não consegui abrir";
-  }, (x) => e.target.textContent = String(x?.message ?? x)) })) : null, ...q.cartoes.map(cartao), q.notas.length ? el("div", { class: "qp-notas" }, ...q.notas.map((t) => el("div", { text: t }))) : null, st.qpAviso ? el("div", { class: "qp-aviso", id: "qp-aviso", role: "status" }, el("span", { text: st.qpAviso.texto }), st.qpAviso.chaves.length ? el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha(q.cartoes.find((c) => c.id === "diferente")?.itens.filter((l) => st.qpAviso.chaves.includes(l.chaveCorr)) ?? [], true) }) : null) : null);
+  }, (x) => e.target.textContent = String(x?.message ?? x)) })) : null, ...q.cartoes.map(cartao), q.notas.length ? el("div", { class: "qp-notas" }, ...q.notas.map((t) => el("div", { text: t }))) : null, st.qpAviso ? el("div", { class: "qp-aviso", id: "qp-aviso", role: "status" }, el("span", { text: st.qpAviso.texto }), st.qpAviso.chaves.length ? el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha(q.cartoes.filter((c) => c.id === "diferente" || c.secoes).flatMap((c) => c.itens).filter((l) => l.tipo === "DIFERENTE" && st.qpAviso.chaves.includes(l.chaveCorr)), true, st.qpOrigem ?? "diferente") }) : null) : null);
 }
 function itemRelatorio(i) {
   const filhos = [el("div", { class: "rf-it-titulo", text: i.titulo })];
