@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -56,7 +56,6 @@ const PAUSA_MAX = 3e3;
 const pausaHumana = () => cauteloso ? dormir(PAUSA_MIN + Math.random() * (PAUSA_MAX - PAUSA_MIN)) : Promise.resolve();
 const ESPERA_TOPO = 1e4;
 const ESPERA_SALDO = 12e3;
-const ESPERA_SALDO_ZERO = 6e3;
 async function acessoDaPagina() {
   const nomes = String(document.cookie ?? "").split(";").map((c) => c.split("=")[0].trim()).filter(Boolean);
   let ls = -1;
@@ -1236,7 +1235,7 @@ function clicarAba(rotulo, proibidoFonte, noDialogo = false, textoJanela = "", r
   return false;
 }
 const MARCA_DETALHES_OT = "===== detalhes das resolvidas (abertos pela extensão) =====";
-async function abrirResolvidasOddsTurbo(proibidoFonte, max, msPorCartao, msTotal) {
+async function abrirResolvidasOddsTurbo(proibidoFonte, max, msPorCartao, msTotal, cache = {}) {
   const proibido = new RegExp(proibidoFonte, "i");
   const naoClicar = /encerrar|cash ?out|compartilhar|share|repetir|apostar/i;
   const dormir2 = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1272,28 +1271,47 @@ async function abrirResolvidasOddsTurbo(proibidoFonte, max, msPorCartao, msTotal
   const detalhes = [];
   const diag = [];
   let falhas = 0;
+  const quantos = /* @__PURE__ */ new Map();
+  for (const el of cartoes()) quantos.set(linhas(el).join("|"), (quantos.get(linhas(el).join("|")) ?? 0) + 1);
+  const novos = [];
+  const usados = [];
+  let doCache = 0;
+  let cliques = 0;
   const feitos = /* @__PURE__ */ new Map();
   const proximo = () => {
     const vistosK = /* @__PURE__ */ new Map();
-    for (const el of cartoes()) {
+    const lista = cartoes();
+    for (let j = 0; j < lista.length; j++) {
+      const el = lista[j];
       const k = linhas(el).join("|");
       const i = vistosK.get(k) ?? 0;
       vistosK.set(k, i + 1);
-      if (i >= (feitos.get(k) ?? 0)) return { c: el, k };
+      if (i >= (feitos.get(k) ?? 0)) return { c: el, k, viz: lista[j + 1] ? linhas(lista[j + 1]).join("|") : "" };
     }
     return null;
   };
-  for (let n = 0; n < max && Date.now() - t0 < msTotal; n++) {
+  for (let n = 0; cliques < max && Date.now() - t0 < msTotal; n++) {
     const p = proximo();
     if (!p) break;
     const c = p.c;
     feitos.set(p.k, (feitos.get(p.k) ?? 0) + 1);
     const ls = linhas(c);
     const sel = ls[1] ?? "";
+    const kc = `${p.k}§${p.viz}`;
+    const guardado = cache && typeof cache === "object" && p.viz ? cache[kc] : null;
+    const codsG = typeof guardado?.texto === "string" ? codigos(guardado.texto) : [];
+    if (guardado?.unico === true && quantos.get(p.k) === 1 && codsG.length && guardado.texto.includes(sel) && !codsG.some((k) => vistos.has(k))) {
+      for (const k of codsG) vistos.add(k);
+      detalhes.push(guardado.texto);
+      usados.push(kc);
+      doCache++;
+      continue;
+    }
     if (proibido.test(c.innerText) || naoClicar.test(c.innerText) || outraPagina(c)) {
       diag.push(`${n + 1}: pulado`);
       continue;
     }
+    cliques++;
     const caminho = location.pathname + location.search;
     const nJanelas = dialogos().length;
     const linhasAntes = ls.length;
@@ -1321,6 +1339,7 @@ async function abrirResolvidasOddsTurbo(proibidoFonte, max, msPorCartao, msTotal
       }
       for (const k of codigos(texto)) vistos.add(k);
       detalhes.push(texto);
+      novos.push({ k: kc, texto, unico: quantos.get(p.k) === 1 && !!p.viz });
       falhas = 0;
     } else falhas++;
     if (dialogos().length > nJanelas) {
@@ -1350,7 +1369,8 @@ async function abrirResolvidasOddsTurbo(proibidoFonte, max, msPorCartao, msTotal
     }
     await dormir2(250 + Math.random() * 400);
   }
-  return { detalhes, cartoes: total, diag: diag.join("; ").slice(0, 280) };
+  if (doCache) diag.push(`do cache ${doCache}`);
+  return { detalhes, cartoes: total, diag: diag.join("; ").slice(0, 280), novos, usados, doCache };
 }
 function diagnosticoAba(rotulo) {
   const out = [];
@@ -1803,10 +1823,11 @@ async function esperarPronto(tabId, pronto, max = ESPERA_MAX) {
   }
   return false;
 }
-async function esperarSaldo(tabId, url) {
+async function esperarSaldo(tabId, url, anterior = null) {
   const texto = async () => await rodarNaAba(tabId, copiarPagina).catch(() => "") ?? "";
   if (estadoSaldo(url, "") === null) return null;
   const t0 = Date.now();
+  const { zeroMs, recarregarNoZero } = limitesEsperaSaldo(anterior, url);
   const janela = async () => {
     let e = "carregando";
     let zeroDesde = 0;
@@ -1814,13 +1835,13 @@ async function esperarSaldo(tabId, url) {
       e = estadoSaldo(url, await texto());
       if (e === "ok" || e === "sem-login") return e;
       zeroDesde = e === "zero" ? zeroDesde || Date.now() : 0;
-      if (zeroDesde && Date.now() - zeroDesde >= ESPERA_SALDO_ZERO || Date.now() >= fim) return e;
+      if (zeroDesde && Date.now() - zeroDesde >= zeroMs || Date.now() >= fim) return e;
     }
     return e;
   };
   let estado = await janela();
   let recarregou = false;
-  if ((estado === "carregando" || estado === "zero") && !parar) {
+  if ((estado === "carregando" || estado === "zero" && recarregarNoZero) && !parar) {
     recarregou = true;
     await rodarNaAba(tabId, () => void setTimeout(() => location.reload(), 0)).catch(() => {
     });
@@ -1908,7 +1929,7 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
       });
     }
     fase("esperar saldo");
-    const saldoEspera = await esperarSaldo(tab.id, pagina.url);
+    const saldoEspera = await esperarSaldo(tab.id, pagina.url, pagina.casaId ? ctx.saldosApp?.[pagina.casaId] ?? null : null);
     fase("ler");
     const instavel = (ok) => ok ? {} : { problema: "leitura instável (a página não parou de mudar), confira" };
     const endereco = () => rodarNaAba(tab.id, () => location.pathname);
@@ -2237,7 +2258,9 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
       if (passo.abrirResolvidas) {
         fase("detalhes");
         await antesDeClicar();
-        const r = await chrome.scripting.executeScript({ target: alvoDe(tab.id), func: abrirResolvidasOddsTurbo, args: [PROIBIDO.source, 20, 2500, 3e4] }).then(([x]) => x?.result ?? null).catch((e) => ({ detalhes: [], cartoes: 0, diag: `falhou: ${String(e?.message ?? e).slice(0, 100)}` }));
+        const { detalhesOT } = await chrome.storage.local.get("detalhesOT").catch(() => ({}));
+        const prefixoOT = `${pagina.casaId ?? pagina.url}¦`;
+        const r = await chrome.scripting.executeScript({ target: alvoDe(tab.id), func: abrirResolvidasOddsTurbo, args: [PROIBIDO.source, 20, 2500, 3e4, cacheDaCasa(detalhesOT, prefixoOT)] }).then(([x]) => x?.result ?? null).catch((e) => ({ detalhes: [], cartoes: 0, diag: `falhou: ${String(e?.message ?? e).slice(0, 100)}` }));
         const lida = lidas.at(-1);
         if (lida && r) {
           if (r.detalhes?.length) lida.texto = `${lida.texto ?? ""}
@@ -2246,7 +2269,13 @@ ${MARCA_DETALHES_OT}
 
 ${r.detalhes.join("\n\n")}
 `;
-          lida.resolvidas = { abertas: r.detalhes?.length ?? 0, cartoes: Number(r.cartoes) || 0, diag: String(r.diag ?? "").slice(0, 280) };
+          lida.resolvidas = { abertas: r.detalhes?.length ?? 0, cartoes: Number(r.cartoes) || 0, diag: String(r.diag ?? "").slice(0, 280), ...r.doCache ? { doCache: r.doCache } : {} };
+        }
+        if (r && (r.novos?.length || r.usados?.length)) {
+          const { detalhesOT: atual } = await chrome.storage.local.get("detalhesOT").catch(() => ({}));
+          const pre = (l) => (Array.isArray(l) ? l : []).map((x) => typeof x === "string" ? prefixoOT + x : { ...x, k: prefixoOT + x.k });
+          await chrome.storage.local.set({ detalhesOT: juntarCacheDetalhes(atual, pre(r.novos), pre(r.usados)) }).catch(() => {
+          });
         }
       }
       if (passo.noDialogo) primeiraAbaLida = true;
@@ -2402,7 +2431,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     const concorrencia = Math.min(5, Math.max(1, Math.round(Number(opcoes.concorrencia) || CONCORRENCIA)));
     let completas = roobetCompletas === null ? null : Array.isArray(roobetCompletas) ? roobetCompletas : void 0;
     let stakeAlvo;
-    const ctx = { soApostas: !!soPlanilhar, urlsDaVez: ler.map((p) => p.url), botao: soPlanilhar?.botao ?? null, direta: opcoes.leituraDireta !== false, casasQuadro: rapidoVez && opcoes.casasSemAba === true && !!chrome.offscreen?.createDocument, txSemAba: opcoes.atualizarSemAba !== false, duelTxQuadro: opcoes.duelTxQuadro === true, desdePlanilhar: desdePlanilhar(opcoes.planilharDesde), stakeAlvo: async () => {
+    const ctx = { saldosApp: Object.fromEntries((pn.casas ?? []).filter((c) => c?.id && typeof c.saldoAtual === "number").map((c) => [c.id, c.saldoAtual])), soApostas: !!soPlanilhar, urlsDaVez: ler.map((p) => p.url), botao: soPlanilhar?.botao ?? null, direta: opcoes.leituraDireta !== false, casasQuadro: rapidoVez && opcoes.casasSemAba === true && !!chrome.offscreen?.createDocument, txSemAba: opcoes.atualizarSemAba !== false, duelTxQuadro: opcoes.duelTxQuadro === true, desdePlanilhar: desdePlanilhar(opcoes.planilharDesde), stakeAlvo: async () => {
       if (stakeAlvo === void 0) stakeAlvo = await fetch(`${appUrl}/api/leituras/stake`, { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((j) => alvoDefinido(j)).catch(() => null);
       return stakeAlvo;
     }, completas: async () => {
@@ -2561,7 +2590,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     }
     const naoLidas = parar ? ordem.slice(proxima).map((i) => ler[i]).map((p) => ({ url: p.url, nome: nomeDe(p), motivo: "parado pela janela da extensão" })) : [];
     const lote = crypto.randomUUID();
-    const leituras = { lote, criadoEm: Date.now(), paginas: lidas, totalMs: Date.now() - comeco, tempos: ler.map((p, i) => ({ url: p.url, nome: nomeDe(p), ms: tempos[i] })).filter((t) => t.ms).sort((a, b) => b.ms - a.ms), puladas: [...puladas.map((p) => ({ url: p.url, nome: nomeDe(p), motivo: p.motivo })), ...naoLidas], prostake: comProstake && !parar ? "lendo" : opcoes.prostake === true ? "nao-lido" : "desligado", ...soPlanilhar ? { planilhador: soPlanilhar.id, botao: soPlanilhar.botao } : {}, rapido: rapidoVez };
+    const leituras = { lote, criadoEm: Date.now(), paginas: lidas, totalMs: Date.now() - comeco, tempos: ler.map((p, i) => ({ url: p.url, nome: nomeDe(p), ms: tempos[i] })).filter((t) => t.ms).sort((a, b) => b.ms - a.ms), puladas: [...puladas.map((p) => ({ url: p.url, nome: nomeDe(p), motivo: p.motivo })), ...naoLidas], prostake: comProstake && !parar ? "lendo" : opcoes.prostake === true ? "nao-lido" : "desligado", ...soPlanilhar ? { planilhador: soPlanilhar.id, botao: soPlanilhar.botao } : {}, ...soPlanilhar && !semPainel ? { faltaPlanilhar: faltaParcialPlanilhar(paginas, pn.casas, escolha.ler) } : {}, rapido: rapidoVez };
     const guardarLote = (l) => LOTE.set(soPlanilhar ? { resumoPlanilhador: l } : noPainel ? { resumoPainel: l } : { leituras: l });
     const guardarCasas = async () => {
       try {

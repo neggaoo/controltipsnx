@@ -178,6 +178,25 @@ const SALDO_DO_TOPO = [{ casa: /(^|\.)oddsturbo\.com$/i, valor: (cheias, iDep) =
   const i = cheias.lastIndexOf("BRL", iDep);
   return i >= 0 && RE_VALOR_BR.test(cheias[i + 1] ?? "") ? cheias[i + 1] : null;
 } }];
+export function limitesEsperaSaldo(anterior, url = "") {
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+  }
+  return anterior === 0 && /(^|\.)oddsturbo\.com$/.test(host) ? { zeroMs: 3e3, recarregarNoZero: false } : { zeroMs: 6e3, recarregarNoZero: true };
+}
+export function cacheDaCasa(cache, prefixo, agora = Date.now(), validadeMs = 24 * 36e5) {
+  const out = {};
+  for (const [k, v] of Object.entries(cache && typeof cache === "object" ? cache : {})) if (k.startsWith(prefixo) && Number.isFinite(v?.em) && v.em >= agora - validadeMs) out[k.slice(prefixo.length)] = v;
+  return out;
+}
+export function juntarCacheDetalhes(atual, novos = [], usados = [], agora = Date.now(), max = 300) {
+  const c = { ...atual && typeof atual === "object" ? atual : {} };
+  for (const k of Array.isArray(usados) ? usados : []) if (c[k]) c[k] = { ...c[k], em: agora };
+  for (const x of Array.isArray(novos) ? novos : []) if (x && typeof x.k === "string" && typeof x.texto === "string" && x.texto.length <= 6e3) c[x.k] = { texto: x.texto, unico: x.unico === true, em: agora };
+  return Object.fromEntries(Object.entries(c).sort(([, a], [, b]) => (b?.em ?? 0) - (a?.em ?? 0)).slice(0, max));
+}
 export function estadoSaldo(url, texto) {
   let host = "";
   try {
@@ -280,25 +299,32 @@ const chaveUrl = (url) => {
     return url;
   }
 };
+const IDIOMA_RE = /^\/(pt|en|es|fr|de|it|ru|tr|ja|ko|zh|pl|nl|br)(-[a-z]{2})?(?=\/)/i;
 const chaveLimpeza = (url) => {
   try {
     const u = new URL(url);
-    return u.hostname.toLowerCase().replace(/^www\./, "") + u.pathname.replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/)/i, "").replace(/\/+$/, "") + u.search;
+    return u.hostname.toLowerCase().replace(/^www\./, "") + u.pathname.replace(IDIOMA_RE, "").replace(/\/+$/, "") + u.search;
   } catch {
     return String(url ?? "");
   }
 };
 export function limparDuplicadas(paginas) {
-  const porChave = /* @__PURE__ */ new Map();
-  const extras = [];
+  const grupos = /* @__PURE__ */ new Map();
   for (const p of paginas) {
     const k = chaveLimpeza(p.url);
-    const ja = porChave.get(k);
-    if (!ja) porChave.set(k, p);
-    else if (!ja.casaId && p.casaId) porChave.set(k, p);
-    else if (ja.casaId && p.casaId && ja.casaId !== p.casaId) extras.push(p);
+    (grupos.get(k) ?? grupos.set(k, []).get(k)).push(p);
   }
-  return [...porChave.values(), ...extras];
+  const out = [];
+  for (const g of grupos.values()) {
+    const comCasa = g.filter((p) => p.casaId);
+    if (!comCasa.length) {
+      out.push(g[0]);
+      continue;
+    }
+    const vistas = /* @__PURE__ */ new Set();
+    for (const p of comCasa) if (!vistas.has(p.casaId)) vistas.add(p.casaId), out.push(p);
+  }
+  return out;
 }
 export function vincularPaginas(paginas, casas, sites = {}) {
   const valida = new Set(casas.map((c) => c.id));
@@ -583,7 +609,7 @@ export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null
   const sobras = comSobra.map((p) => ({ nome: p.planilha?.nome ?? "", moeda: p.planilha?.moeda === "BRL" ? "BRL" : "USD", valor: sobraDe(p), texto: `${p.planilha?.nome ?? ""} ✓ Bate · sobram ${p.planilha?.moeda === "BRL" ? "R$" : "US$"} ${num2s(sobraDe(p))}`, itens: (Array.isArray(p.itens) ? p.itens : []).filter((i) => ficaNaSobra(p, i) && i.tipo !== "SEM_RESULTADO_NA_CASA").map((i) => itemOqueFazer(i, p.planilha?.moeda)) }));
   const ign = ignoradas && typeof ignoradas === "object" ? ignoradas : {};
   const ignorada = (i) => {
-    if (i.tipo !== "SO_NA_CASA" && i.tipo !== "DIFERENTE") return false;
+    if (i.tipo !== "DIFERENTE") return false;
     const e = Object.prototype.hasOwnProperty.call(ign, chaveIgnorar(i)) ? ign[chaveIgnorar(i)] : null;
     return !!e && (e.sinal == null || e.sinal === sinalIgnorar(i));
   };
@@ -611,8 +637,9 @@ export function relatorioFinal({ relatorio, casas = [], erros = [], desde = null
   const cashouts = infos.filter((i) => i.tipo === "CASHOUT_FORA");
   const foraDaLista0 = cashouts.length ? [`${cashouts.length === 1 ? "1 cash out" : `${cashouts.length} cash outs`} fora da planilha (${cashouts.map((i) => i.jogo).filter(Boolean).join(", ")}): em "Fora da lista"`] : [];
   const lancadas = infos.filter((i) => i.tipo === "LANCADA_A_MAO").map((i) => [String(i.casa ?? "").trim(), diaHora(i.data), i.jogo, i.mercado].filter(Boolean).join(" · ") + " · lançada à mão (a casa não mostra o jogo)");
-  const foraDaLista = [...foraDaLista0, ...lancadas];
-  const planilha = relatorio ? { conferidas: planilhasTodas.reduce((s, p) => s + (p.comparacao?.app?.total ?? 0), 0), grupos, sobras, outrasContas: outras.join(" · "), antes, restritas, foraDaLista, mes: typeof relatorio.mes === "string" ? relatorio.mes : null, nomes: planilhasTodas.map((p) => p.planilha?.nome ?? "").filter(Boolean), outrasN: planilhasTodas.filter((p) => p.outrasContas?.quantidade).map((p) => ({ quantidade: p.outrasContas.quantidade, valor: p.outrasContas.valor ?? 0, moeda: p.planilha?.moeda === "BRL" ? "BRL" : "USD" })), cashoutsL: cashouts.map((i) => ({ casa: String(i.casa ?? "").trim(), jogo: i.jogo ?? "" })), ignoradosItens: ignoradosItens.map((i) => itemOqueFazer(i, i.moedaPl)) } : null;
+  const semJogo = infos.filter((i) => i.tipo === "SEM_JOGO_FORA").map((i) => [String(i.casa ?? "").trim(), diaHora(i.data), i.jogo].filter(Boolean).join(" · ") + " · sem o jogo na casa: em “Fora da lista” do Planilhar (planilhe à mão se quiser)");
+  const foraDaLista = [...foraDaLista0, ...lancadas, ...semJogo];
+  const planilha = relatorio ? { conferidas: planilhasTodas.reduce((s, p) => s + (p.comparacao?.app?.total ?? 0), 0), grupos, sobras, outrasContas: outras.join(" · "), antes, restritas, foraDaLista, mes: typeof relatorio.mes === "string" ? relatorio.mes : null, nomes: planilhasTodas.map((p) => p.planilha?.nome ?? "").filter(Boolean), outrasN: planilhasTodas.filter((p) => p.outrasContas?.quantidade).map((p) => ({ quantidade: p.outrasContas.quantidade, valor: p.outrasContas.valor ?? 0, moeda: p.planilha?.moeda === "BRL" ? "BRL" : "USD" })), cashoutsL: cashouts.map((i) => ({ casa: String(i.casa ?? "").trim(), jogo: i.jogo ?? "" })), semJogoN: infos.filter((i) => i.tipo === "SEM_JOGO_FORA").length, ignoradosItens: ignoradosItens.map((i) => itemOqueFazer(i, i.moedaPl)) } : null;
   const d = relatorio?.dinheiro;
   let lucro = null;
   if (d?.motivo) lucro = { motivo: d.motivo };
@@ -671,7 +698,25 @@ function linhaQuadro(o) {
   return { chave: chaveIgnorar(i), chaveCorr: chaveCorrigir(i), sinal: sinalIgnorar(i), tipo: i.tipo, casa: String(i.casa ?? "").trim(), quando: i.data ? diaHora(i.data) : "", valor: typeof i.valor === "number" ? `${u} ${num2s(i.valor)}` : "", resultado: res.texto, resTipo: res.tipo, jogo: i.jogo || o.texto || "", mercado: [i.mercado, odd].filter(Boolean).join(" "), copiar: i.copiar?.texto ?? null, pxId: o.pxId ?? null, antes: r ? `${RES_NOME[r.planilha.res] ?? r.planilha.res} ${v2(r.planilha.lucro)}` : null, depois: r ? `${RES_NOME[r.casa.res] ?? r.casa.res} ${v2(r.casa.lucro)}` : null, difTexto: r ? comSinal2(r.dif) : null, podeCorrigir: !!i.gravar, semGravar: i.semGravar ?? null, bruto: i };
 }
 const ICONE_GRUPO = { FALTA_MARCAR: ["ambar", "!"], SO_NA_PLANILHA: ["ambar", "?"], NAO_CASOU: ["cinza", "?"], "?": ["cinza", "•"] };
-export function quadroPlanilha(r, { atualizadoEm = null, ignoradas = null, feitos = null } = {}) {
+export function resultadosLidos(registro) {
+  if (!registro || typeof registro !== "object" || !Array.isArray(registro.casas)) return null;
+  const res = {};
+  for (const c of registro.casas) {
+    for (const x of Array.isArray(c?.ids) ? c.ids : []) {
+      const k = String(x).lastIndexOf("|");
+      if (k <= 0) continue;
+      const r = String(x).slice(k + 1);
+      if (r && r !== "A" && r !== "E") res[String(x).slice(0, k)] = r;
+    }
+  }
+  return { em: typeof registro.lidaEm === "string" ? registro.lidaEm : null, res };
+}
+export function juntarLidos(anterior, novo, max = 3e3) {
+  if (!novo?.res) return anterior ?? null;
+  const res = Object.entries({ ...anterior?.res && typeof anterior.res === "object" ? anterior.res : {}, ...novo.res });
+  return { em: novo.em ?? anterior?.em ?? null, res: Object.fromEntries(res.slice(Math.max(0, res.length - max))) };
+}
+export function quadroPlanilha(r, { atualizadoEm = null, ignoradas = null, feitos = null, lidos = null } = {}) {
   const pl = r?.planilha;
   if (!pl) return null;
   const corr = feitos?.corrigidas ?? {};
@@ -683,18 +728,30 @@ export function quadroPlanilha(r, { atualizadoEm = null, ignoradas = null, feito
   const dif = doGrupo("DIFERENTE").map((i) => ({ ...i, corrigida: Object.prototype.hasOwnProperty.call(corr, i.chaveCorr) }));
   const corrigidas = dif.filter((i) => i.corrigida).length;
   const difPend = dif.length - corrigidas;
-  const semres = doGrupo("SEM_RESULTADO_NA_CASA");
+  const lidosEm = Date.parse(lidos?.em ?? "");
+  const lidosValem = !!lidos?.res && Number.isFinite(lidosEm) && !(Number.isFinite(Number(atualizadoEm)) && Number(atualizadoEm) > lidosEm);
+  const semres = doGrupo("SEM_RESULTADO_NA_CASA").map((l) => {
+    const deu = lidosValem && l.bruto?.apostaId ? lidos.res[l.bruto.apostaId] : null;
+    return deu ? { ...l, casaDeu: deu, resultado: `casa: ${String(deu).toLowerCase()} · app: aberta`, resTipo: /GREEN/i.test(deu) ? "verde" : /RED/i.test(deu) ? "vermelho" : "cinza" } : l;
+  });
+  const semresDeu = semres.filter((l) => l.casaDeu);
+  const atualizarSemres = [...semresDeu.reduce((m, l) => {
+    const k = l.bruto?.casaId;
+    if (k) m.set(k, { casaId: k, casa: l.casa, n: (m.get(k)?.n ?? 0) + 1 });
+    return m;
+  }, /* @__PURE__ */ new Map()).values()];
+  const subSemres = semresDeu.length ? `${semresDeu.length} já ${semresDeu.length === 1 ? "tem" : "têm"} resultado na casa (lido ${diaHoraCheio(lidosEm)}): rode Atualizar para gravar na extensão${semres.length > semresDeu.length ? ` · ${semres.length - semresDeu.length} a casa ainda não mostra` : ""}` : "A casa ainda não mostra resultado; confira à mão";
   const outrosGrupos = pl.grupos.filter((g) => !["SO_NA_CASA", "DIFERENTE", "SEM_RESULTADO_NA_CASA"].includes(g.tipo));
   const nOutros = outrosGrupos.reduce((s, g) => s + g.itens.length, 0);
+  const nOutrosApp = outrosGrupos.filter((g) => g.tipo !== "SO_NA_PLANILHA").reduce((s, g) => s + g.itens.length, 0);
   const outrasQ = (pl.outrasN ?? []).reduce((s, o) => s + o.quantidade, 0);
-  const sobraItens = (pl.sobras ?? []).reduce((s, sb) => s + sb.itens.length, 0);
+  const sobraItens = (pl.sobras ?? []).reduce((s, sb) => s + sb.itens.filter((i) => (i.bruto ?? i).tipo !== "SO_NA_PLANILHA").length, 0);
   const cashouts = pl.cashoutsL ?? [];
   const ign = pl.ignoradosItens ?? [];
-  const okAqui = ign.filter((i) => i.bruto?.tipo === "SO_NA_CASA").length;
   const total = pl.conferidas ?? 0;
-  const base = Math.max(0, total - soTodas.length - dif.length - ign.length - semres.length - nOutros - outrasQ - sobraItens - cashouts.length);
+  const base = Math.max(0, total - soTodas.length - dif.length - ign.length - semres.length - nOutrosApp - outrasQ - sobraItens - cashouts.length - (pl.semJogoN ?? 0));
   const batem = base + planilhadas + corrigidas;
-  const barra = [["verde", batem, plural(batem, "bate", "batem")], ["ambar", falta.length, plural(falta.length, "falta", "faltam")], ["vermelho", difPend, plural(difPend, "diferente", "diferentes")], ["azul", semres.length, `${semres.length} sem resultado`], ["cinza", ign.length, plural(ign.length, "ignorada", "ignoradas")]].filter(([, n]) => n > 0).map(([cor, n, texto]) => ({ cor, n, texto }));
+  const barra = [["verde", batem, plural(batem, "bate", "batem")], ["vermelho", difPend, plural(difPend, "diferente", "diferentes")], ["azul", semres.length, `${semres.length} sem resultado`], ["cinza", ign.length, plural(ign.length, "ignorada", "ignoradas")]].filter(([, n]) => n > 0).map(([cor, n, texto]) => ({ cor, n, texto }));
   const nomesCasas = (r.casas?.lista ?? []).filter((c) => c.ok).map((c) => String(c.nome ?? "").trim()).filter(Boolean);
   const naoLi = (r.casas?.lista ?? []).filter((c) => !c.ok).map((c) => String(c.nome ?? "").trim()).filter(Boolean);
   const listaCasas = nomesCasas.length > 5 ? `${nomesCasas.slice(0, 4).join(", ")} e mais ${nomesCasas.length - 4}` : nomesCasas.join(", ");
@@ -704,9 +761,29 @@ export function quadroPlanilha(r, { atualizadoEm = null, ignoradas = null, feito
   const comQual = nomesPl.length > 1 ? `com as planilhas ${nomesPl.slice(0, -1).join(", ")} e ${nomesPl[nomesPl.length - 1]}` : "com a planilha";
   const frase = `Li ${plural(total, "aposta", "apostas")}${nomesCasas.length ? ` em ${plural(nomesCasas.length, "casa", "casas")} (${listaCasas})` : ""} e comparei ${comQual}${mes ? ` de ${mes}` : ""}.${naoLi.length ? ` Não li ${naoLi.join(", ")}: ${naoLi.length === 1 ? "as apostas dela ficam" : "as apostas delas ficam"} para a próxima leitura.` : ""}`;
   const verde = (n, cor) => n ? cor : "verde";
-  const cartoes = [{ id: "conferidas", cor: "verde", icone: "✓", titulo: "Apostas conferidas", sub: "Na planilha, com resultado igual ao da casa", n: batem, itens: [], texto: `${plural(batem, "aposta bate", "apostas batem")} com a planilha (resultado igual ao da casa).` }, { id: "falta", cor: verde(falta.length, "ambar"), icone: falta.length ? "+" : "✓", titulo: "Falta planilhar", sub: falta.length ? "Estão na casa mas não na planilha" : [planilhadas ? plural(planilhadas, "planilhada", "planilhadas") : "", okAqui ? plural(okAqui, "marcada como ok", "marcadas como ok") : ""].filter(Boolean).join(" · ") || "Nada faltando planilhar", n: falta.length, itens: falta }, { id: "diferente", cor: verde(difPend, "vermelho"), icone: difPend ? "≠" : "✓", titulo: "Resultado diferente", sub: difPend ? "Valor da casa não bate com a planilha" : corrigidas ? `Corrigidas ${corrigidas} de ${dif.length} na planilha` : "Resultados iguais aos da casa", n: difPend, itens: dif }, { id: "semres", cor: verde(semres.length, "azul"), icone: semres.length ? "⏳" : "✓", titulo: "App não leu o resultado", sub: semres.length ? "A casa ainda não mostra resultado; confira à mão" : "Nenhum resultado faltando", n: semres.length, itens: semres }, ...outrosGrupos.map((g) => ({ id: `g-${g.tipo}`, cor: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[0], icone: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[1], titulo: g.rotulo, sub: g.frase, n: g.itens.length, itens: g.itens.map(linhaQuadro) })), ...(pl.sobras ?? []).map((sb, k) => ({ id: `sobra-${k}`, cor: "roxo", icone: sb.moeda === "BRL" ? "R$" : "₿", titulo: sb.nome, sub: `Saldo bate · sobram ${sb.moeda === "BRL" ? "R$" : "US$"} ${num2s(sb.valor)}`, n: sb.itens.length, itens: sb.itens.map(linhaQuadro) })), ...outrasQ ? [{ id: "outras", cor: "cinza", icone: "👤", titulo: "Outras contas", sub: `${(pl.outrasN ?? []).map((o) => `${plural(o.quantidade, "aposta", "apostas")} · ${o.moeda === "BRL" ? "R$" : "US$"} ${num2s(o.valor)}`).join(" · ")} · não entram na conta`, n: outrasQ, itens: [], texto: "Apostas marcadas como de outra conta: ficam fora do lucro desta planilha." }] : [], ...cashouts.length ? [{ id: "cashout", cor: "laranja", icone: "↗", titulo: "Cash out fora da lista", sub: cashouts.length === 1 ? `${cashouts[0].jogo} está em “Fora da lista”` : `${cashouts.length} cash outs estão em “Fora da lista”`, n: cashouts.length, itens: [], linhas: cashouts.map((c) => `${c.casa} · ${c.jogo}`) }] : []];
-  const lista = Object.entries(ignoradas && typeof ignoradas === "object" ? ignoradas : {}).sort(([, a], [, b]) => (b?.em ?? 0) - (a?.em ?? 0)).map(([chave, x]) => ({ chave, texto: [String(x?.casa ?? "").trim(), x?.jogo].filter(Boolean).join(" · ") || chave }));
-  return { atualizado: diaHoraCheio(Number(atualizadoEm)), frase, barra, cartoes, ignoradas: lista, notas: [...pl.restritas ?? [], ...(pl.foraDaLista ?? []).filter((t) => !/cash outs? fora da planilha/.test(t)), ...pl.antes ? [pl.antes] : []] };
+  const cartoes = [{ id: "conferidas", cor: "verde", icone: "✓", titulo: "Apostas conferidas", sub: "Na planilha, com resultado igual ao da casa", n: batem, itens: [], texto: `${plural(batem, "aposta bate", "apostas batem")} com a planilha (resultado igual ao da casa).` }, { id: "diferente", cor: verde(difPend, "vermelho"), icone: difPend ? "≠" : "✓", titulo: "Resultado diferente", sub: difPend ? "Valor da casa não bate com a planilha" : corrigidas ? `Corrigidas ${corrigidas} de ${dif.length} na planilha` : "Resultados iguais aos da casa", n: difPend, itens: dif }, { id: "semres", cor: verde(semres.length, "azul"), icone: semres.length ? "⏳" : "✓", titulo: "App não leu o resultado", sub: semres.length ? subSemres : "Nenhum resultado faltando", n: semres.length, itens: semres, atualizar: atualizarSemres }, ...outrosGrupos.map((g) => ({ id: `g-${g.tipo}`, cor: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[0], icone: (ICONE_GRUPO[g.tipo] ?? ICONE_GRUPO["?"])[1], titulo: g.rotulo, sub: g.frase, n: g.itens.length, itens: g.itens.map(linhaQuadro) })), ...(pl.sobras ?? []).map((sb, k) => ({ id: `sobra-${k}`, cor: "roxo", icone: sb.moeda === "BRL" ? "R$" : "₿", titulo: sb.nome, sub: `Saldo bate · sobram ${sb.moeda === "BRL" ? "R$" : "US$"} ${num2s(sb.valor)}`, n: sb.itens.length, itens: sb.itens.map(linhaQuadro) })), ...outrasQ ? [{ id: "outras", cor: "cinza", icone: "👤", titulo: "Outras contas", sub: `${(pl.outrasN ?? []).map((o) => `${plural(o.quantidade, "aposta", "apostas")} · ${o.moeda === "BRL" ? "R$" : "US$"} ${num2s(o.valor)}`).join(" · ")} · não entram na conta`, n: outrasQ, itens: [], texto: "Apostas marcadas como de outra conta: ficam fora do lucro desta planilha." }] : [], ...cashouts.length ? [{ id: "cashout", cor: "laranja", icone: "↗", titulo: "Cash out fora da lista", sub: cashouts.length === 1 ? `${cashouts[0].jogo} está em “Fora da lista”` : `${cashouts.length} cash outs estão em “Fora da lista”`, n: cashouts.length, itens: [], linhas: cashouts.map((c) => `${c.casa} · ${c.jogo}`) }] : []];
+  const escondem = new Set(ign.map((i) => chaveIgnorar(i.bruto ?? i)));
+  const todasIgn = Object.entries(ignoradas && typeof ignoradas === "object" ? ignoradas : {});
+  const lista = todasIgn.filter(([chave]) => escondem.has(chave)).sort(([, a], [, b]) => (b?.em ?? 0) - (a?.em ?? 0)).map(([chave, x]) => ({ chave, texto: [String(x?.casa ?? "").trim(), x?.jogo].filter(Boolean).join(" · ") || chave }));
+  const paraPlanilhar = falta.length ? `${plural(falta.length, "aposta", "apostas")} para planilhar` : "";
+  return { atualizado: diaHoraCheio(Number(atualizadoEm)), frase, barra, cartoes, paraPlanilhar, ignoradas: lista, ignoradasAntigas: todasIgn.length - lista.length, notas: [...pl.restritas ?? [], ...(pl.foraDaLista ?? []).filter((t) => !/cash outs? fora da planilha/.test(t)), ...pl.antes ? [pl.antes] : []] };
+}
+export function podarIgnoradas(reg, agora = Date.now(), dias = 90) {
+  const limite = agora - dias * 864e5;
+  return Object.fromEntries(Object.entries(reg && typeof reg === "object" ? reg : {}).filter(([, x]) => x?.tipo === "SO_NA_CASA" || !(Number.isFinite(x?.em) && x.em < limite)));
+}
+export function mudarIgnoradas(guardado, { marcar = [], desfazer = [] } = {}, agora = Date.now()) {
+  const novo = podarIgnoradas(guardado, agora);
+  marcar.forEach((l, n) => novo[l.chave] = { casa: l.casa, jogo: l.jogo, tipo: l.tipo, sinal: l.sinal, em: agora + n });
+  for (const k of desfazer) delete novo[k];
+  return novo;
+}
+export const textoCorrigirTodas = (n) => n > 50 ? `✎ Corrigir 50 de ${n} na planilha (o resto no próximo clique)` : `✎ Corrigir ${n > 1 ? `todas (${n})` : "esta"} na planilha`;
+export function mensagemCorrigir({ recusa = null, mandadas = 0, ok = 0, releu = false, erroReler = null } = {}) {
+  const semReler = `mas não consegui reler a planilha para conferir (${erroReler ?? "resposta fora do formato"})`;
+  if (recusa) return `O ProStake não confirmou${mandadas ? " uma das linhas" : ""}: ${recusa}. ${mandadas ? releu ? `${ok} feita(s) e conferida(s).` : `${ok} feita(s), ${semReler}. Confira no ProStake.` : "Nada foi mudado."}`;
+  if (mandadas && !releu) return `Gravei ${mandadas === 1 ? "1 linha" : `${mandadas} linhas`}, ${semReler}. Confira no ProStake.`;
+  return null;
 }
 const travaDoLucro = (v) => typeof v === "number" && Number.isFinite(v) ? { travaLucro: v } : {};
 export const itensCorrigirPlanilha = (itens) => (itens ?? []).map((i) => i?.bruto ?? i).filter((i) => i?.gravar?.tipo === "corrigir" && i.gravar.patch).slice(0, 50).map((i) => ({ tipo: "corrigir-conferir", chave: chaveCorrigir(i), id: i.gravar.id, bankrollId: i.gravar.bankrollId, trava: i.gravar.trava, ...travaDoLucro(i.desfazer?.profit_loss), patch: i.gravar.patch }));
@@ -722,17 +799,22 @@ export function linhaCasaSimples(casa, porCasa) {
   else if (!casa.emApostas) textoEmJogo = nf ? `${nf} ${nf === 1 ? "freebet aberta" : "freebets abertas"}` : "nada em jogo";
   return { sub: fora ? `${pl} · fora do Atualizar` : pl, valor: Number(casa?.saldoAtual) || 0, emJogo: temEm ? casa.emApostas : null, textoEmJogo, fora };
 }
-export function linhasManchete(r) {
+function gruposPendentes(r, feitos) {
+  const corr = feitos?.corrigidas ?? {};
+  const plan = feitos?.planilhadas ?? {};
+  return (r?.planilha?.grupos ?? []).map((g) => ({ ...g, itens: g.itens.filter((i) => g.tipo === "SO_NA_CASA" ? !plan[chavePlanilhada(i)] : g.tipo === "DIFERENTE" ? !Object.prototype.hasOwnProperty.call(corr, chaveCorrigir(i)) : true) })).filter((g) => g.itens.length);
+}
+export function linhasManchete(r, { feitos = null } = {}) {
   const n = (r?.casas?.lista ?? []).length;
   const ruins = (r?.casas?.lista ?? []).filter((c) => !c.ok).map((c) => c.nome);
   const out = [{ chave: "casas", nome: "Casas", tipo: ruins.length ? "er" : "ok", texto: ruins.length ? `não lida: ${ruins.join(", ")}` : `${n} ${n === 1 ? "lida" : "lidas"} ✓` }];
-  const grupos = (r?.planilha?.grupos ?? []).filter((g) => g.tipo !== "SEM_RESULTADO_NA_CASA");
+  const grupos = gruposPendentes(r, feitos).filter((g) => g.tipo !== "SEM_RESULTADO_NA_CASA");
   if (r?.planilha) out.push({ chave: "planilha", nome: "Planilha × app", tipo: grupos.length ? "av" : "ok", texto: grupos.length ? grupos.map((g) => `${g.rotulo}: ${g.itens.length}`).join(" · ") : "batem ✓" });
   const l = r?.lucro;
   if (l) out.push({ chave: "dinheiro", nome: "Dinheiro do mês", tipo: l.motivo ? "av" : l.bate ? "ok" : "er", texto: l.motivo ? String(l.motivo) : l.bate ? "explicado ✓" : `diferença ${l.diferencaTexto}` });
   return out;
 }
-export function mancheteResumo(r) {
+export function mancheteResumo(r, { feitos = null } = {}) {
   const cartoes = [];
   const falhas = (r?.casas?.lista ?? []).filter((c) => !c.ok);
   for (const c of falhas) {
@@ -741,7 +823,7 @@ export function mancheteResumo(r) {
     else cartoes.push({ tipo: "er", titulo: `${c.nome}: saldo não lido`, detalhe: "Entre na conta e clique em Atualizar de novo.", botao: c.url ? { texto: `Abrir a ${c.nome}`, url: c.url } : null });
   }
   for (const t of r?.erros ?? []) cartoes.push({ tipo: "er", titulo: t, detalhe: "", botao: null });
-  for (const g of r?.planilha?.grupos ?? []) {
+  for (const g of gruposPendentes(r, feitos)) {
     if (g.tipo === "SEM_RESULTADO_NA_CASA") continue;
     cartoes.push({ tipo: "av", titulo: `${g.rotulo}: ${g.itens.length}`, detalhe: g.frase, botao: g.tipo === "SO_NA_CASA" ? { texto: "Planilhar", acao: "planilhar" } : { texto: "Ver", acao: "detalhes", grupo: g.tipo } });
   }
@@ -803,7 +885,7 @@ export function prontidaoCasa({ casa, paginas = [], status = null }) {
   const leitor = leitores[0] ?? null;
   const nomeLeitor = LEITOR_DO_SITE.find((x) => x.leitor === leitor)?.nome;
   const itens = [];
-  itens.push(!daCasa.length ? { chave: "leitor", ok: false, texto: "Nenhuma página desta casa: abra o site da casa (logado) e clique em Adicionar esta página." } : leitor ? { chave: "leitor", ok: true, texto: `Leitor do site: ${nomeLeitor} (${sites.join(", ")}).` } : { chave: "leitor", ok: false, texto: `Ainda não leio ${sites.join(", ")}: falta o leitor deste site. A amostra anônima é baixada sozinha quando a leitura falha (ou pelo botão "Baixar amostra anônima" no resumo); peça ao Claude: "leitor da ${sites[0]}".` });
+  itens.push(!daCasa.length ? { chave: "leitor", ok: false, texto: "Nenhuma página desta casa: abra o site da casa (logado) e clique em Adicionar esta página." } : leitor ? { chave: "leitor", ok: true, texto: `Leitor do site: ${nomeLeitor} (${sites.join(", ")}).` } : { chave: "leitor", ok: false, texto: `Ainda não leio ${sites.join(", ")}: falta o leitor deste site. A amostra anônima é baixada sozinha quando a leitura falha (ou pelo botão "Baixar amostra anônima" no resumo); mande essa amostra para quem te passou a Banca (é com ela que o leitor deste site é feito).` });
   const faltam = paginasSugeridas(daCasa).map((x) => x.titulo);
   const caminho = (u) => {
     try {
@@ -816,8 +898,9 @@ export function prontidaoCasa({ casa, paginas = [], status = null }) {
   const temApostas = daCasa.some((p) => tipoDaPagina({ url: caminho(p.url) }) === "apostas") && (!(leitor && LEITORES_PLANILHAR.has(leitor)) || paginasParaPlanilhar(daCasa.map((p) => ({ ...p, casaId: casa.id })), [{ ...casa, arquivada: false, leitor }]).length > 0);
   const precisaApostas = !leitor || LEITORES_PLANILHAR.has(leitor);
   itens.push(faltam.length ? { chave: "paginas", ok: false, texto: `Falta lembrar a página: ${faltam.join(", ")} (abra-a logado e clique em "lembrar").` } : precisaApostas && !temApostas ? { chave: "paginas", ok: false, texto: `Falta lembrar a página Minhas apostas que o Planilhar lê${paginaDeApostas(daCasa[0]?.url) ? ` (${paginaDeApostas(daCasa[0]?.url)})` : ""}: abra-a logado e clique em Adicionar esta página.` } : { chave: "paginas", ok: true, texto: `Páginas lembradas: ${daCasa.length}.` });
-  const zerada = !!casa.ultimaLeituraEm && Number(casa.saldoAtual ?? 0) === 0 && !Number(casa.abertas ?? 0) && !Number(casa.emApostas ?? 0);
-  const lidaOk = !!casa.ultimaLeituraEm && status?.ok !== false && !zerada;
+  const jaLida = !!casa.ultimaLeituraEm && casa.nova !== true;
+  const zerada = jaLida && Number(casa.saldoAtual ?? 0) === 0 && !Number(casa.abertas ?? 0) && !Number(casa.emApostas ?? 0);
+  const lidaOk = jaLida && status?.ok !== false && !zerada;
   itens.push(lidaOk ? { chave: "lida", ok: true, texto: "Já leu e gravou na extensão (saldo, abertas e resolvidas), sem erro na última vez." } : zerada ? { chave: "lida", ok: false, texto: 'A última leitura veio zerada (saldo 0 e nenhuma aposta). Confira se estava logado na conta certa e clique em "Ler só esta casa".' } : status && status.ok === false ? { chave: "lida", ok: false, texto: `A última leitura deu erro: ${status.aviso || "veja o aviso"}.` } : { chave: "lida", ok: false, texto: 'Ainda não leu: clique em "Ler só esta casa" e confira a prévia na extensão (saldo, abertas e resolvidas) antes de Confirmar.' });
   itens.push(leitor && LEITORES_PLANILHAR.has(leitor) ? { chave: "planilhar", ok: true, texto: "Aparece no Planilhar e no Corrigir resultados." } : leitor ? { chave: "planilhar", ok: true, texto: "Esta casa não vai para o Planilhar (sem apostas esportivas)." } : { chave: "planilhar", ok: false, texto: "Planilhar e Corrigir resultados: só depois do leitor." });
   itens.push({ chave: "prostake", ok: true, texto: `No ProStake a casa tem que se chamar "${baseNome(casa.nome ?? "")}" (o nome daqui, sem o que está entre parênteses).` });
@@ -858,18 +941,29 @@ export function paginaDeApostas(url) {
 export function faltaParaPlanilhar(paginas, casas) {
   const ativas = (casas ?? []).filter((c) => !c.arquivada);
   if (!ativas.length) return "Nenhuma casa adicionada ainda: abra Minhas apostas da casa, logado, e toque em Adicionar casa.";
+  const linhas = linhasFaltaPlanilhar(paginas, ativas, casas);
+  return linhas.length ? `O Planilhar não achou página de apostas para ler. ${linhas.join(" · ")}.` : "Nenhuma das suas casas vai para o Planilhar (vão: Stake, Duel, 1win, Augebet, Jogai e OddsTurbo).";
+}
+export function faltaParcialPlanilhar(paginas, casas, ler) {
+  const entram = new Set((ler ?? []).map((p) => p?.casaId).filter(Boolean));
+  if (!entram.size) return null;
+  const fora = (casas ?? []).filter((c) => !c.arquivada && !entram.has(c.id));
+  const linhas = linhasFaltaPlanilhar(paginas, fora, casas, { semDesligadas: true });
+  return linhas.length ? `Ficaram fora do Planilhar: ${linhas.join(" · ")}.` : null;
+}
+function linhasFaltaPlanilhar(paginas, ativas, casas, { semDesligadas = false } = {}) {
   const ids = new Set((casas ?? []).map((c) => c.id));
   const linhas = [];
   for (const c of ativas) {
     const daCasa = (paginas ?? []).filter((p) => p?.casaId === c.id);
     if (!daCasa.length) {
-      if (c.incluirNoAtualizar) linhas.push(`${c.nome}: nenhuma página lembrada (abra Minhas apostas da casa, logado, e toque em Adicionar esta página)`);
+      if (c.incluirNoAtualizar && (!semDesligadas || LEITORES_PLANILHAR.has(c.leitor))) linhas.push(`${c.nome}: nenhuma página lembrada (abra Minhas apostas da casa, logado, e toque em Adicionar esta página)`);
       continue;
     }
     const leitor = LEITORES_PLANILHAR.has(c.leitor) ? c.leitor : daCasa.map((p) => leitorDoSite(p.url)).find(Boolean);
     if (!LEITORES_PLANILHAR.has(leitor)) continue;
     if (!c.incluirNoAtualizar) {
-      linhas.push(`${c.nome}: está desligada (ligue a chave da casa na janela da extensão)`);
+      if (!semDesligadas) linhas.push(`${c.nome}: está desligada (ligue a chave da casa na janela da extensão)`);
       continue;
     }
     const certa = paginaDeApostas(daCasa[0].url);
@@ -877,15 +971,16 @@ export function faltaParaPlanilhar(paginas, casas) {
   }
   const semCasa = (paginas ?? []).filter((p) => !p?.casaId || !ids.has(p.casaId));
   if (semCasa.length) linhas.push(`Páginas sem casa (${[...new Set(semCasa.map((p) => hostDe(p.url) || p.url))].join(", ")}): vincule a página à casa em Páginas sem casa`);
-  return linhas.length ? `O Planilhar não achou página de apostas para ler. ${linhas.join(" · ")}.` : "Nenhuma das suas casas vai para o Planilhar (vão: Stake, Duel, 1win, Augebet, Jogai e OddsTurbo).";
+  return linhas;
 }
-const PARAMS_GUIA = ["bt-path", "tab", "aba", "modal"];
+const PARAM_RUIDO = /^(utm_.*|ref|lang|locale|fbclid|gclid)$/i;
 const chaveGuia = (url) => {
   try {
     const u = new URL(url);
-    const caminho = decodeURIComponent(u.pathname).toLowerCase().replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/)/, "").replace(/\/+$/, "");
-    const q = PARAMS_GUIA.filter((k) => u.searchParams.has(k)).map((k) => `${k}=${String(u.searchParams.get(k)).toLowerCase()}`).join("&");
-    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${caminho}${q ? `?${q}` : ""}`;
+    const caminho = decodeURIComponent(u.pathname).toLowerCase().replace(IDIOMA_RE, "").replace(/\/+$/, "");
+    const q = [...u.searchParams].filter(([k]) => !PARAM_RUIDO.test(k)).map(([k, v]) => `${k.toLowerCase()}=${String(v).toLowerCase()}`).sort().join("&");
+    const rota = u.hash.startsWith("#/") ? u.hash.toLowerCase().replace(/\/+$/, "") : "";
+    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${caminho}${q ? `?${q}` : ""}${rota}`;
   } catch {
     return String(url ?? "");
   }
@@ -972,8 +1067,10 @@ export function listaPlanilhador(r, botao) {
   const perguntasResp = (r?.perguntas ?? []).map((q) => ({ id: q.id, texto: `${q.casa}: ${q.texto}`, responder: q.responder === true }));
   const fora = (r?.fora ?? []).map((f) => ({ titulo: `${f.casa}${f.jogo ? ` · ${f.jogo}` : ""} · ${f.valor}`, texto: f.motivo === "MULTIPLA" ? "múltipla: planilhar à mão" : f.texto }));
   const antes = r?.antesDoInicio ? `${r.antesDoInicio} aposta(s) de antes de ${quando(r.desde).slice(0, 5)} ficam de fora (seguem no "O que fazer").` : "";
-  const titulo = itens.length ? `Planilhar ${itens.length} aposta(s)` : fora.length ? `Nada para gravar · ${fora.length} ${fora.length === 1 ? "aposta" : "apostas"} fora da lista: lance à mão` : "Nada faltando planilhar ✓";
-  return { titulo, vazio: !itens.length, itens, perguntas, perguntasResp, fora, lidoEm, avisos: antes ? [...avisos, antes] : avisos, alerta, planilhas };
+  const foraDaPagina = (r?.foraDaPagina ?? []).map((f) => ({ id: f.id, titulo: [f.casa, f.data ? quando(f.data).slice(0, 5) : "", f.jogo].filter(Boolean).join(" · "), texto: f.texto ?? "", copiar: f.copiar ?? f.texto ?? "" }));
+  const nFp = foraDaPagina.length;
+  const titulo = itens.length ? `Planilhar ${itens.length} aposta(s)` : fora.length ? `Nada para gravar · ${fora.length} ${fora.length === 1 ? "aposta" : "apostas"} fora da lista: lance à mão` : nFp ? `Nada para gravar · ${nFp} ${nFp === 1 ? "aposta não está" : "apostas não estão"} mais na página da casa: lance à mão` : "Nada faltando planilhar ✓";
+  return { titulo, vazio: !itens.length, itens, perguntas, perguntasResp, fora, foraDaPagina, lidoEm, avisos: antes ? [...avisos, antes] : avisos, alerta, planilhas };
 }
 export function caixinhasPlanilhas(lista, desmarcadas) {
   const fora = new Set(desmarcadas ?? []);

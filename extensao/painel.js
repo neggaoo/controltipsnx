@@ -1,7 +1,7 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
-import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha } from "./regras.js";
-import { AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
+import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
+import { AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
 .qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
@@ -36,7 +36,7 @@ const CSS_QUADRO = `
 .qp-ign{border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:10px}.qp-ign>b{font-size:12.5px;font-weight:600}
 .qp-ign-l{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px}.qp-ign-l:first-of-type{border-top:0}
 .qp-aviso{margin:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--ok);font-size:13px}
-.qp-aviso .qp-link{color:var(--ok);font-weight:600}.qp-erro{color:var(--danger);font-size:12px;margin-top:8px}.qp-notas{margin:0 14px 8px;color:var(--mfg);font-size:11.5px;line-height:1.5}
+.qp-aviso .qp-link{color:var(--ok);font-weight:600}.qp-erro{color:var(--danger);font-size:12px;margin-top:8px}.qp-plan{margin:0 14px 10px;padding:10px 14px;font-size:13px}.qp-plan .qp-link{font-weight:600}.qp-notas{margin:0 14px 8px;color:var(--mfg);font-size:11.5px;line-height:1.5}
 `;
 document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_CALMA + CSS_QUADRO }));
 const VALIDADE = 15 * 6e4;
@@ -133,7 +133,9 @@ async function carregarManuais() {
   }
 }
 async function carregar() {
-  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas", "ignoradasPlanilha"]);
+  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas", "ignoradasPlanilha", "lidosCasas", "paginas"]);
+  st.lembradas = Array.isArray(loc.paginas) ? loc.paginas : [];
+  st.lidos = loc.lidosCasas && typeof loc.lidosCasas === "object" ? loc.lidosCasas : null;
   st.ign = loc.ignoradasPlanilha && typeof loc.ignoradasPlanilha === "object" ? loc.ignoradasPlanilha : {};
   st.desdePl = desdePlanilhar(loc.opcoes?.planilharDesde);
   st.plDesmarcadas = Array.isArray(loc.planilhasDesmarcadas) ? loc.planilhasDesmarcadas : [];
@@ -161,7 +163,8 @@ function novoResumo(resumo, estado) {
     const e = estado && resumo && estado.lote === resumo.lote ? estado : null;
     Object.assign(st, { feitosPl: e?.feitosPl ?? { corrigidas: {}, planilhadas: {} }, qpAviso: null, qpErro: null, saldo: Object.fromEntries(Object.entries(e?.saldo ?? {}).filter(([, s]) => s?.status !== "gravando")), confirmadas: e?.confirmadas ?? {}, final: e?.final ?? null, relFinal: e?.relFinal ?? null, fim: e?.fim ?? {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, plan: st.plan?.fonte?.chave?.startsWith("p:") ? st.plan : null });
   }
-  st.grupos = resumo && st.casas.length ? agruparPaginas(resumo.paginas ?? [], st.casas, st.sites) : [];
+  const casasAg = st.casas.map((c) => st.saldo?.[c.id]?.inicial ? { ...c, nova: true, inicialNestaLeitura: true } : c);
+  st.grupos = resumo && st.casas.length ? agruparPaginas(resumo.paginas ?? [], casasAg, st.sites) : [];
   enviarRegistroAtualizar();
   enviarEntradasDoPerfil();
   processar();
@@ -200,7 +203,9 @@ function enviarRegistroAtualizar() {
     if (registroAtualizar === lote) return;
     chrome.storage.session.set({ registroAtualizar: lote }).catch(() => {
     });
-    return postar("/api/registro-leitura", { registro: registroLeitura(f, { botao: "atualizar", rapido: f.rapido, versao: chrome.runtime.getManifest().version }) });
+    const reg = registroLeitura(f, { botao: "atualizar", rapido: f.rapido, versao: chrome.runtime.getManifest().version });
+    guardarLidos(reg);
+    return postar("/api/registro-leitura", { registro: reg });
   }).catch(() => {
   });
 }
@@ -210,14 +215,15 @@ function processar() {
   for (const g of st.grupos) {
     if (!g.casaId) continue;
     const chave = g.chave;
-    if (g.leitor !== "universal" && g.saldo && !st.saldo[chave]) {
+    if ((g.leitor !== "universal" || g.saldoInicial) && g.saldo && !st.saldo[chave]) {
       const zero = saldoZeroSuspeito(g.saldo, casaDe(g)?.saldoAtual);
       if (antiga) st.saldo[chave] = { status: "antiga" };
       else if (zero) st.saldo[chave] = { status: "erro", erro: zero };
       else {
-        st.saldo[chave] = { status: "gravando" };
+        const inicial = g.saldoInicial ? { inicial: true } : {};
+        st.saldo[chave] = { status: "gravando", ...inicial };
         const lote = st.resumo.lote;
-        postar("/api/leituras", { casaId: g.casaId, leitor: g.leitor, saldo: g.saldo, automatico: true, apostasDaRodada: g.apostas, ...g.conta ? { conta: g.conta } : {} }).then((r) => ({ status: r.saldo?.suspeita ? "suspeita" : "gravado", anterior: r.saldo?.anterior, novo: r.saldo?.novo }), (e) => ({ status: "erro", erro: e.message })).then((v) => {
+        postar("/api/leituras", { casaId: g.casaId, leitor: g.leitor, saldo: g.saldo, automatico: true, apostasDaRodada: g.apostas, ...g.conta ? { conta: g.conta } : {} }).then((r) => ({ status: r.saldo?.suspeita ? "suspeita" : "gravado", anterior: r.saldo?.anterior, novo: r.saldo?.novo, ...inicial }), (e) => ({ status: "erro", erro: e.message, ...inicial })).then((v) => {
           if (st.resumo?.lote !== lote) return;
           st.saldo[chave] = v;
           salvarEstado();
@@ -384,7 +390,7 @@ async function confirmarTudo() {
 }
 const marcar = (chave, id, v) => st.marcadas[chave] = { ...st.marcadas[chave], [id]: v };
 const curta = (t, n = 40) => t && t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t ?? "";
-const ICONE = { ok: "✓", confira: "!", falhou: "✕", andamento: "…" };
+const ICONE = { ok: "✓", confira: "!", falhou: "✕", andamento: "…", nova: "+" };
 const caixa = (marcado, aoMudar, duvidoso, ...texto) => el("label", { class: `item${duvidoso ? " duv" : ""}` }, el("input", { type: "checkbox", checked: marcado, onchange: (e) => aoMudar(e.target.checked) }), el("span", {}, ...texto));
 let abertosUi = /* @__PURE__ */ new Set();
 const previasProntas = () => Object.fromEntries(Object.entries(st.previa).filter(([, p]) => !p.carregando));
@@ -502,11 +508,13 @@ function render() {
   if (blocos.length) main.append(el("div", { class: "card", id: "duvidosos" }, el("h2", { class: "conf-titulo", text: `${aConfirmar} para confirmar` }), el("div", { class: "sub", text: "Toque na casa para ver os itens." }), ...blocos));
   const porCasa = resultadoDasCasas(st.grupos, st.saldo, previasProntas(), st.confirmadas, "no painel");
   const linhasCasas = st.grupos.map((g) => linhaCasa(g, porCasa));
-  const ruins = linhasCasas.filter((l) => l.dataset.icone !== "ok").length;
+  const novas = linhasCasas.filter((l) => l.dataset.icone === "nova").length;
+  const ruins = linhasCasas.filter((l) => l.dataset.icone !== "ok" && l.dataset.icone !== "nova").length;
   const nCasas = st.grupos.length;
-  main.append(el("details", { class: "card casas saldos-rec", id: "saldos", open: st.saldosAberto ?? ruins > 0 }, el("summary", { onclick: (e) => st.saldosAberto = !e.currentTarget.parentElement.open }, el("span", { class: "sr-tit", text: "Saldos por casa" }), el("span", { class: `sr-res ${ruins ? "av" : "ok"}`, text: ruins ? `${ruins} para ver` : `${nCasas} ${nCasas === 1 ? "casa" : "casas"} ✓` })), ...linhasCasas));
+  main.append(el("details", { class: "card casas saldos-rec", id: "saldos", open: st.saldosAberto ?? (ruins > 0 || novas > 0) }, el("summary", { onclick: (e) => st.saldosAberto = !e.currentTarget.parentElement.open }, el("span", { class: "sr-tit", text: "Saldos por casa" }), el("span", { class: `sr-res ${ruins ? "av" : novas ? "nv" : "ok"}`, text: ruins ? `${ruins} para ver` : novas ? `${novas} ${novas === 1 ? "casa nova" : "casas novas"}` : `${nCasas} ${nCasas === 1 ? "casa" : "casas"} ✓` })), ...linhasCasas));
   const chk = checagemAtual();
-  if (chk.pronta && chk.problemas.length) main.append(el("div", { class: "card checagem", id: "checagem" }, el("b", { text: `Checagem desta leitura: ${chk.problemas.length} ${chk.problemas.length === 1 ? "casa com problema" : "casas com problema"}` }), ...chk.problemas.map((p) => el("div", { class: "frase falhou", "data-checagem": p.casaId ?? p.host, text: `${p.casa} — ${ETAPA_CHECAGEM[p.etapa]}${p.status ? ` (HTTP ${p.status})` : ""}: ${p.motivo}` }))));
+  const visiveis = chk.problemas.filter((p) => !(p.casaId && casaDe({ casaId: p.casaId })?.nova === true));
+  if (chk.pronta && visiveis.length) main.append(el("div", { class: "card checagem", id: "checagem" }, el("b", { text: `Checagem desta leitura: ${visiveis.length} ${visiveis.length === 1 ? "casa com problema" : "casas com problema"}` }), ...visiveis.map((p) => el("div", { class: "frase falhou", "data-checagem": p.casaId ?? p.host, text: `${p.casa} — ${ETAPA_CHECAGEM[p.etapa]}${p.status ? ` (HTTP ${p.status})` : ""}: ${p.motivo}` }))));
   enviarChecagem(chk);
   if (!chavePerfil(st.perfil)) main.append(el("div", { class: "sec", text: tituloManuais(st.manuais) }), blocoManuais());
   const ps = situacaoProstake(st.resumo, Date.now(), !!chavePerfil(st.perfil));
@@ -531,7 +539,7 @@ let fontePlanCache = null;
 function fontePlan() {
   const r = st.planResumo;
   if (!r || !st.casas.length) return null;
-  if (fontePlanCache?.r !== r) fontePlanCache = { r, f: { chave: `p:${r.planilhador}:${r.lote}`, criadoEm: r.criadoEm, grupos: agruparPaginas(r.paginas ?? [], st.casas, st.sites), paginas: r.paginas ?? [], tempos: temposLeitura(r), rapido: r.rapido === true } };
+  if (fontePlanCache?.r !== r) fontePlanCache = { r, f: { chave: `p:${r.planilhador}:${r.lote}`, criadoEm: r.criadoEm, grupos: agruparPaginas(r.paginas ?? [], st.casas, st.sites), paginas: r.paginas ?? [], tempos: temposLeitura(r), rapido: r.rapido === true, falta: r.faltaPlanilhar ?? null } };
   return fontePlanCache.f;
 }
 const planPronto = () => !!st.planPedido && st.planResumo?.planilhador === st.planPedido.id && st.planResumo.prostake !== "lendo";
@@ -556,6 +564,7 @@ async function pedirPlanilhador(botao, fonte, manter = null) {
     let registro = null;
     try {
       registro = registroLeitura(fonte, { botao, rapido: fonte.rapido, versao: chrome.runtime.getManifest().version });
+      guardarLidos(registro);
     } catch {
     }
     if (!pedido.casas.length) {
@@ -744,15 +753,24 @@ function cartaoPlanilhador(lendo, fonte) {
     const desm = new Set(cx ? st.plDesmarcadas : []);
     const vista = novoCr ? vistaCorrigir(l, marcasDoGravar(p)) : null;
     if (novoCr) filhos.push(...corrigirNovo(p, l, vista, ocupado, desm, cx));
-    else filhos.push(el("div", { class: `rf-linha ${l.vazio && !l.fora.length ? "ok" : ""}`, id: "plan-titulo" }, el("b", { text: l.titulo }), el("span", { class: "rf-v fraco", text: l.lidoEm })));
+    else filhos.push(el("div", { class: `rf-linha ${l.vazio && !l.fora.length && !(l.foraDaPagina ?? []).length ? "ok" : ""}`, id: "plan-titulo" }, el("b", { text: l.titulo }), el("span", { class: "rf-v fraco", text: l.lidoEm })));
     for (const i of novoCr ? [] : l.itens) {
       const fora = !!i.planilha && desm.has(i.planilha.id);
       filhos.push(el("label", { class: `item plan-item${fora ? " pl-fora" : ""}`, "data-chave": i.chave }, el("input", { type: "checkbox", checked: !fora && p.marcadas[i.chave] !== false, disabled: ocupado || fora, onchange: (ev) => (p.marcadas[i.chave] = ev.target.checked, render()) }), el("span", {}, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("small", { text: t }))), cx && i.planilha ? el("span", { class: "pl-dest", text: fora ? `não vai (${i.planilha.nome} desmarcada)` : `→ ${i.planilha.nome}` }) : null));
     }
     if (l.perguntas.length) filhos.push(el("div", { class: "rf-frase", text: "Perguntas (não entram até você responder):" }), ...(l.perguntasResp ?? l.perguntas.map((t) => ({ texto: t }))).map((q) => perguntaPlanilhar(p, q, ocupado)));
     if (l.fora.length) filhos.push(el("details", { class: "rf-grupo fraco", "data-k": "plan-fora", open: abertosUi.has("plan-fora") || l.vazio }, el("summary", {}, el("span", { text: "Fora da lista" }), el("span", { class: "rf-v", text: String(l.fora.length) })), ...l.fora.map((f) => el("div", { class: "rf-item" }, el("b", { text: f.titulo }), `, ${f.texto}`))));
+    const fdp = l.foraDaPagina ?? [];
+    if (fdp.length) filhos.push(el("details", { class: "rf-grupo", id: "plan-fora-pagina", "data-k": "plan-fora-pagina", open: abertosUi.has("plan-fora-pagina") || l.vazio }, el("summary", {}, el("span", { text: "Não estão mais na página da casa" }), el("span", { class: "rf-v", text: String(fdp.length) })), el("div", { class: "rf-item fraco", text: "A casa mostrou estas apostas antes e elas faltam na planilha. Copie e cole na planilha; depois de lançada, a aposta sai daqui no próximo Atualizar." }), ...fdp.map((f) => {
+      const b = el("button", { class: "btn-mini", text: "Copiar", onclick: () => navigator.clipboard?.writeText(f.copiar).then(() => b.textContent = "Copiado ✓").catch(() => b.textContent = "Selecione e copie") });
+      return el("div", { class: "rf-item fp-item", "data-id": f.id }, el("b", { text: f.titulo }), f.texto ? ` — ${f.texto} ` : " ", b);
+    }), fdp.length > 1 ? (() => {
+      const b = el("button", { class: "btn peq", id: "plan-fp-copiar-todas", text: "Copiar todas", onclick: () => navigator.clipboard?.writeText(fdp.map((f) => f.copiar).join("\n")).then(() => b.textContent = "Copiadas ✓").catch(() => b.textContent = "Selecione e copie") });
+      return b;
+    })() : null));
     const avCr = novoCr ? avisosCorrigir(l.avisos) : null;
     for (const a of avCr ? avCr.outros : l.avisos) filhos.push(el("div", { class: "rf-item fraco", text: a }));
+    if (fonte?.falta) filhos.push(el("div", { class: "rf-item fraco", id: "plan-falta", text: fonte.falta }));
     if (avCr?.grandes) filhos.push(avisoTextoGrande(p, avCr));
     if (novoCr) {
       filhos.push(...rodapeCorrigir(p, l, vista, fonte, ocupado));
@@ -835,7 +853,7 @@ function renderPlanilhador(cab, main, lendo) {
 }
 function entradaRelatorio() {
   const casas = st.grupos.filter((g) => g.casaId && casaDe(g)).map((g) => {
-    const ok = !!g.saldo && g.leitor !== "universal" && g.paginas.every((p) => p.ok) && !["erro", "suspeita"].includes(st.saldo[g.chave]?.status);
+    const ok = !!g.saldo && (g.leitor !== "universal" || g.saldoInicial) && g.paginas.every((p) => p.ok) && !["erro", "suspeita"].includes(st.saldo[g.chave]?.status);
     const ruim = g.paginas.find((p) => !p.ok);
     return { nome: casaDe(g).nome, texto: g.saldo ? moeda(g.saldo.valor, g.saldo.moeda) : "não lida", ok, url: g.paginas?.[0]?.url ?? null, casaId: g.casaId, motivo: ruim?.detalhe ?? null };
   });
@@ -881,8 +899,8 @@ function mostrarErroOq(erro) {
 const sinalReais = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${moeda(Math.abs(v))}`;
 function cartaoManchete(relatorio, final) {
   const r = relatorioFinal(entradaRelatorio());
-  const m = mancheteResumo(r);
-  const linhas3 = linhasManchete(r);
+  const m = mancheteResumo(r, { feitos: st.feitosPl });
+  const linhas3 = linhasManchete(r, { feitos: st.feitosPl });
   const d = st.relFinal?.dinheiro ?? null;
   const f = lucroEmFrases(d);
   const temLucro = !!f && !f.motivo;
@@ -916,7 +934,6 @@ function cartaoManchete(relatorio, final) {
 const COR_QP = { verde: "var(--ok)", ambar: "var(--warn)", vermelho: "var(--danger)", azul: "var(--info)", roxo: "var(--casa-lilas)", cinza: "var(--casa-areia)", laranja: "var(--casa-laranja)" };
 const CORES_CASA = ["var(--warn)", "var(--ok)", "var(--info)", "var(--casa-lilas)", "var(--casa-rosa)", "var(--casa-laranja)"];
 const corDaCasa = (nome) => CORES_CASA[[...String(nome)].reduce((h, c) => h * 31 + c.charCodeAt(0) >>> 0, 7) % CORES_CASA.length];
-const qpVerMais = /* @__PURE__ */ new Set();
 const ID_CARTAO_QP = { SO_NA_CASA: "falta", DIFERENTE: "diferente", SEM_RESULTADO_NA_CASA: "semres" };
 function abrirCartaoQp(grupo) {
   const d = document.querySelector(`#quadro-planilha details[data-k="qp-${ID_CARTAO_QP[grupo] ?? `g-${grupo}`}"]`);
@@ -924,22 +941,21 @@ function abrirCartaoQp(grupo) {
   d.open = true;
   d.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-function guardarIgnoradas() {
-  chrome.storage.local.set({ ignoradasPlanilha: st.ign }).catch(() => {
+async function mudarIgnoradasGuardadas(mudanca) {
+  const { ignoradasPlanilha } = await chrome.storage.local.get("ignoradasPlanilha").catch(() => ({}));
+  st.ign = mudarIgnoradas(ignoradasPlanilha && typeof ignoradasPlanilha === "object" ? ignoradasPlanilha : st.ign, mudanca);
+  await chrome.storage.local.set({ ignoradasPlanilha: st.ign }).catch(() => {
   });
+  render();
+}
+function listaIgnoradasQp(q, ocupado) {
+  return q.ignoradas.length ? el("div", { class: "qp-ign", id: "qp-ignoradas" }, el("b", { text: `Ignoradas nas leituras (${q.ignoradas.length})` }), q.ignoradasAntigas ? el("small", { class: "mut", text: ` + ${q.ignoradasAntigas} guardada(s) que não escondem nada nesta leitura` }) : null, ...q.ignoradas.map((x) => el("div", { class: "qp-ign-l" }, el("span", { text: x.texto }), el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => desfazerIgnorada(x.chave) })))) : null;
 }
 function marcarIgnoradas(linhas) {
-  st.ign = { ...st.ign ?? {} };
-  const agora = Date.now();
-  linhas.forEach((l, n) => st.ign[l.chave] = { casa: l.casa, jogo: l.jogo, tipo: l.tipo, sinal: l.sinal, em: agora + n });
-  guardarIgnoradas();
-  render();
+  return mudarIgnoradasGuardadas({ marcar: linhas });
 }
 function desfazerIgnorada(chave) {
-  st.ign = { ...st.ign ?? {} };
-  delete st.ign[chave];
-  guardarIgnoradas();
-  render();
+  return mudarIgnoradasGuardadas({ desfazer: [chave] });
 }
 function copiarTexto(b, texto) {
   navigator.clipboard?.writeText(texto).then(() => b.textContent = "Copiado ✓").catch(() => b.textContent = "Selecione e copie");
@@ -952,6 +968,9 @@ async function corrigirNaPlanilha(linhas, desfazer = false) {
   st.qpErro = null;
   render();
   const okChaves = [];
+  let releu = false;
+  let erroReler = null;
+  let nMandadas = 0;
   try {
     await chrome.storage.local.set({ ultimoGravarEm: Date.now() }).catch(() => {
     });
@@ -959,19 +978,22 @@ async function corrigirNaPlanilha(linhas, desfazer = false) {
     const feitasIds = new Set((g?.itens ?? []).filter((i) => i.ok).map((i) => i.chave));
     const recusa = g?.erro ?? (g?.itens ?? []).find((i) => !i.ok)?.erro ?? (!g?.itens ? "sem resposta da página do ProStake" : null);
     const mandadas = itens.filter((i) => feitasIds.has(i.chave));
+    nMandadas = mandadas.length;
     if (mandadas.length) {
       const lidas = await chrome.runtime.sendMessage({ tipo: "prostake-conferir", desde: (/* @__PURE__ */ new Date()).toISOString(), ids: mandadas.map((m) => m.id) }).catch((e) => ({ erro: String(e?.message ?? e) }));
       if (!lidas || lidas.erro || !Array.isArray(lidas.corrigidas)) {
         okChaves.push(...mandadas.map((m) => m.chave));
-        st.qpErro = `Gravei ${mandadas.length === 1 ? "1 linha" : `${mandadas.length} linhas`}, mas não consegui reler a planilha para conferir (${lidas?.erro ?? "resposta fora do formato"}). Confira no ProStake.`;
+        erroReler = lidas?.erro ?? null;
+        st.qpErro = mensagemCorrigir({ mandadas: mandadas.length, ok: okChaves.length, releu: false, erroReler });
       } else {
+        releu = true;
         const conf = conferirConferidas(mandadas, lidas);
         for (const c of conf) if (c.ok) okChaves.push(c.chave);
         const ruim = conf.find((c) => !c.ok);
         if (ruim) st.qpErro = `Uma linha não bateu na planilha (${ruim.texto}). Confira no ProStake.`;
       }
     }
-    if (recusa) st.qpErro = `O ProStake não confirmou${mandadas.length ? " uma das linhas" : ""}: ${recusa}. ${mandadas.length ? `${okChaves.length} feita(s) e conferida(s).` : "Nada foi mudado."}`;
+    if (recusa) st.qpErro = mensagemCorrigir({ recusa, mandadas: nMandadas, ok: okChaves.length, releu, erroReler });
   } catch (e) {
     st.qpErro = `Parei: ${e.message}. Confira no ProStake.`;
   }
@@ -987,27 +1009,10 @@ async function corrigirNaPlanilha(linhas, desfazer = false) {
 function linhaApostaQp(l, { comResultado = false } = {}) {
   return [el("div", { class: "qp-l1" }, el("span", { class: "qp-casa", style: `--cc:${corDaCasa(l.casa)}`, text: l.casa }), el("span", { text: [l.quando, l.valor].filter(Boolean).join(" · ") + (comResultado && l.resultado ? " ·" : "") }), comResultado && l.resultado ? el("span", { class: `qp-res ${l.resTipo}`, text: l.resultado }) : null), el("div", { class: "qp-jogo", text: l.jogo }), l.mercado ? el("div", { class: "qp-merc", text: l.mercado }) : null];
 }
-function corpoFaltaQp(c, q, ocupado) {
-  const filhos = [];
-  if (c.itens.length) {
-    const copiaveis = c.itens.filter((l) => l.copiar);
-    const bTodas = el("button", { type: "button", class: "qp-btn", id: "qp-copiar-todas", text: "⧉ Copiar todas", disabled: !copiaveis.length, onclick: () => copiarTexto(bTodas, copiaveis.map((l) => l.copiar).join("\n")) });
-    filhos.push(el("div", { class: "qp-acoes-topo" }, bTodas, el("button", { type: "button", class: "qp-btn amb", id: "qp-ok-todas", text: "✓ Limpar / marcar todas ok", disabled: ocupado, onclick: () => marcarIgnoradas(c.itens) })));
-    const todas = qpVerMais.has("falta");
-    for (const l of todas ? c.itens : c.itens.slice(0, 3)) {
-      const bc = l.copiar ? el("button", { type: "button", class: "qp-btn", text: "⧉ Copiar", onclick: () => copiarTexto(bc, l.copiar) }) : null;
-      filhos.push(el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l, { comResultado: true }), el("div", { class: "qp-bot" }, bc, el("button", { type: "button", class: "qp-btn amb", text: "✓ Marcar ok", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }))));
-    }
-    if (c.itens.length > 3) filhos.push(el("button", { type: "button", class: "qp-link qp-mais", id: "qp-ver-mais", text: todas ? "Ver menos ▴" : `Ver mais ${c.itens.length - 3} ▾`, onclick: () => (todas ? qpVerMais.delete("falta") : qpVerMais.add("falta"), render()) }));
-    filhos.push(el("div", { class: "qp-nota", text: "“Marcar ok” tira a aposta das próximas leituras. Ela vai para a lista de ignoradas, onde dá para desfazer." }));
-  } else filhos.push(el("div", { class: "qp-texto", text: "Tudo planilhado ou marcado como ok. ✓" }));
-  if (q.ignoradas.length) filhos.push(el("div", { class: "qp-ign", id: "qp-ignoradas" }, el("b", { text: `Ignoradas nas leituras (${q.ignoradas.length})` }), ...q.ignoradas.map((x) => el("div", { class: "qp-ign-l" }, el("span", { text: x.texto }), el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => desfazerIgnorada(x.chave) })))));
-  return filhos;
-}
 function corpoDiferenteQp(c, ocupado) {
   const pend = c.itens.filter((l) => !l.corrigida && l.podeCorrigir);
   const filhos = [];
-  if (pend.length) filhos.push(el("button", { type: "button", class: "qp-btn cheio", id: "qp-corrigir-todas", text: st.qpGravando ?? `✎ Corrigir ${pend.length > 1 ? `todas (${pend.length})` : "esta"} na planilha`, disabled: ocupado, onclick: () => corrigirNaPlanilha(pend) }));
+  if (pend.length) filhos.push(el("button", { type: "button", class: "qp-btn cheio", id: "qp-corrigir-todas", text: st.qpGravando ?? textoCorrigirTodas(pend.length), disabled: ocupado, onclick: () => corrigirNaPlanilha(pend) }));
   for (const l of c.itens) {
     const caixa2 = el("div", { class: "qp-caixa" }, el("div", {}, el("small", { text: l.corrigida ? "Antes" : "Planilha" }), el("span", { class: "qp-antes", text: l.antes ?? "" })), el("span", { class: "qp-seta2", text: "→" }), el("div", {}, el("small", { text: l.corrigida ? "Agora" : "Fica (da casa)" }), el("span", { class: "qp-depois", text: l.depois ?? "" })), el("div", { class: "qp-dif" }, el("small", { text: "Dif." }), el("b", { text: l.difTexto ?? "" })));
     const pe = l.corrigida ? el("div", { class: "qp-gravado" }, el("span", { text: "✓ Gravado na planilha" }), el("button", { type: "button", class: "qp-link sub", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha([l], true) })) : el("div", { class: "qp-bot" }, el("button", { type: "button", class: "qp-btn", text: "Ignorar", disabled: ocupado, onclick: () => marcarIgnoradas([l]) }), l.podeCorrigir ? el("button", { type: "button", class: "qp-btn verde", text: "✎ Corrigir na planilha", disabled: ocupado, onclick: () => corrigirNaPlanilha([l]) }) : el("span", { class: "qp-dif-t", text: `Corrigir à mão: ${l.semGravar ?? "sem os dados da linha"}` }));
@@ -1036,6 +1041,13 @@ function botaoOutraConta(pxId) {
   } });
   return b;
 }
+function guardarLidos(reg) {
+  const l = resultadosLidos(reg);
+  if (!l) return;
+  st.lidos = juntarLidos(st.lidos, l);
+  chrome.storage.local.set({ lidosCasas: st.lidos }).catch(() => {
+  });
+}
 function corpoListaQp(c) {
   if (c.texto) return [el("div", { class: "qp-texto", text: c.texto })];
   if (c.linhas) return c.linhas.map((t) => el("div", { class: "qp-it qp-texto", text: t }));
@@ -1043,21 +1055,34 @@ function corpoListaQp(c) {
   return c.itens.map((l) => {
     const bc = l.copiar ? el("button", { type: "button", class: "qp-btn", text: "⧉ Copiar", onclick: () => copiarTexto(bc, l.copiar) }) : null;
     const extra = [l.bruto?.dif ? el("div", { class: "qp-dif-t", text: l.bruto.dif }) : null, l.bruto?.candidata?.motivo && !l.copiar ? el("div", { class: "qp-texto", text: l.bruto.candidata.texto ? `mais parecida: ${l.bruto.candidata.texto}, ${l.bruto.candidata.motivo}` : l.bruto.candidata.motivo }) : null];
-    return el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l), ...extra, bc || l.pxId ? el("div", { class: "qp-bot" }, bc, l.pxId ? botaoOutraConta(l.pxId) : null) : null);
+    return el("div", { class: "qp-it", "data-qp": l.chave }, ...linhaApostaQp(l, { comResultado: !!l.casaDeu }), ...extra, bc || l.pxId ? el("div", { class: "qp-bot" }, bc, l.pxId ? botaoOutraConta(l.pxId) : null) : null);
   });
 }
+function botoesAtualizarQp(lista) {
+  return el("div", { class: "qp-acoes-topo", id: "qp-atualizar-semres" }, ...lista.map((a) => {
+    const b = el("button", { type: "button", class: "qp-btn", "data-casa": a.casaId, text: `↻ Atualizar ${String(a.casa).trim()}`, onclick: () => {
+      b.disabled = true;
+      b.textContent = "Atualizando…";
+      chrome.runtime.sendMessage({ tipo: "iniciar", noPainel: true, soCasa: a.casaId }).catch(() => {
+      });
+    } });
+    return b;
+  }));
+}
 function quadroPlanilhaEl(r) {
-  const q = quadroPlanilha(r, { atualizadoEm: st.resumo?.criadoEm ?? null, ignoradas: st.ign, feitos: st.feitosPl });
+  const q = quadroPlanilha(r, { atualizadoEm: st.resumo?.criadoEm ?? null, ignoradas: st.ign, feitos: st.feitosPl, lidos: st.lidos });
   const ocupado = !!st.qpGravando;
   const cartao = (c) => {
     const k = `qp-${c.id}`;
-    const corpo = c.id === "falta" ? corpoFaltaQp(c, q, ocupado) : c.id === "diferente" ? c.itens.length ? corpoDiferenteQp(c, ocupado) : [el("div", { class: "qp-texto", text: "Resultados iguais aos da casa. ✓" })] : corpoListaQp(c);
+    const corpo = c.id === "diferente" ? [...c.itens.length ? corpoDiferenteQp(c, ocupado) : [el("div", { class: "qp-texto", text: "Resultados iguais aos da casa. ✓" })], listaIgnoradasQp(q, ocupado)] : c.id === "semres" && c.atualizar?.length ? [botoesAtualizarQp(c.atualizar), ...corpoListaQp(c)] : corpoListaQp(c);
     return el("details", { class: "card qp-c", "data-k": k, "data-cor": c.cor, style: `--c:${COR_QP[c.cor] ?? COR_QP.cinza}`, open: abertosUi.has(k), ontoggle: (e) => {
       const s = e.currentTarget.querySelector(".qp-seta");
       if (s) s.textContent = e.currentTarget.open ? "▾" : "▸";
     } }, el("summary", {}, el("span", { class: "qp-ico", "aria-hidden": "true", text: c.icone }), el("span", { class: "qp-txt" }, el("b", { text: c.titulo }), el("small", { text: c.sub })), el("span", { class: "qp-n", text: String(c.n) }), el("span", { class: "qp-seta", "aria-hidden": "true", text: abertosUi.has(k) ? "▾" : "▸" })), el("div", { class: "qp-corpo" }, ...corpo));
   };
-  return el("div", { id: "quadro-planilha" }, el("div", { class: "qp-cab" }, el("div", { class: "sec", text: "Planilha" }), q.atualizado ? el("span", { class: "qp-hora", text: `Atualizado ${q.atualizado}` }) : null), el("div", { class: "card qp-topo", id: "qp-topo" }, el("div", { class: "qp-topo-l" }, el("span", { class: "qp-ico", style: "--c:var(--ok)", "aria-hidden": "true", text: "✓" }), el("div", {}, el("h3", { text: "Leitura concluída" }), el("p", { text: q.frase }))), el("div", { class: "qp-barra", role: "img", "aria-label": q.barra.map((b) => b.texto).join(", ") }, ...q.barra.map((b) => el("i", { style: `--c:${COR_QP[b.cor]};flex:${b.n}` }))), el("div", { class: "qp-leg" }, ...q.barra.map((b) => el("span", { style: `--c:${COR_QP[b.cor]}`, text: b.texto })))), ...q.cartoes.map(cartao), q.notas.length ? el("div", { class: "qp-notas" }, ...q.notas.map((t) => el("div", { text: t }))) : null, st.qpAviso ? el("div", { class: "qp-aviso", id: "qp-aviso", role: "status" }, el("span", { text: st.qpAviso.texto }), st.qpAviso.chaves.length ? el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha(q.cartoes.find((c) => c.id === "diferente")?.itens.filter((l) => st.qpAviso.chaves.includes(l.chaveCorr)) ?? [], true) }) : null) : null);
+  return el("div", { id: "quadro-planilha" }, el("div", { class: "qp-cab" }, el("div", { class: "sec", text: "Planilha" }), q.atualizado ? el("span", { class: "qp-hora", text: `Atualizado ${q.atualizado}` }) : null), el("div", { class: "card qp-topo", id: "qp-topo" }, el("div", { class: "qp-topo-l" }, el("span", { class: "qp-ico", style: "--c:var(--ok)", "aria-hidden": "true", text: "✓" }), el("div", {}, el("h3", { text: "Leitura concluída" }), el("p", { text: q.frase }))), el("div", { class: "qp-barra", role: "img", "aria-label": q.barra.map((b) => b.texto).join(", ") }, ...q.barra.map((b) => el("i", { style: `--c:${COR_QP[b.cor]};flex:${b.n}` }))), el("div", { class: "qp-leg" }, ...q.barra.map((b) => el("span", { style: `--c:${COR_QP[b.cor]}`, text: b.texto })))), q.paraPlanilhar ? el("div", { class: "card qp-plan", id: "qp-para-planilhar" }, el("span", { text: `${q.paraPlanilhar} → ` }), el("button", { type: "button", class: "qp-link", id: "qp-abrir-planilhar", text: "abra o Planilhar", onclick: (e) => chrome.runtime.sendMessage({ tipo: "planilhador-iniciar", botao: "planilhar" }).then((r2) => {
+    if (r2 && !r2.ok) e.target.textContent = r2.erro || "Não consegui abrir";
+  }, (x) => e.target.textContent = String(x?.message ?? x)) })) : null, ...q.cartoes.map(cartao), q.notas.length ? el("div", { class: "qp-notas" }, ...q.notas.map((t) => el("div", { text: t }))) : null, st.qpAviso ? el("div", { class: "qp-aviso", id: "qp-aviso", role: "status" }, el("span", { text: st.qpAviso.texto }), st.qpAviso.chaves.length ? el("button", { type: "button", class: "qp-link", text: "Desfazer", disabled: ocupado, onclick: () => corrigirNaPlanilha(q.cartoes.find((c) => c.id === "diferente")?.itens.filter((l) => st.qpAviso.chaves.includes(l.chaveCorr)) ?? [], true) }) : null) : null);
 }
 function itemRelatorio(i) {
   const filhos = [el("div", { class: "rf-it-titulo", text: i.titulo })];
@@ -1118,10 +1143,15 @@ function linhaCasa(g, porCasa) {
   if (!casa) return el("div", { class: "casa falhou", "data-casa": g.chave }, el("div", { class: "l1" }, el("span", { class: "st falhou", text: ICONE.falhou }), el("b", { class: "nome", text: g.host })), el("div", { class: "frase falhou" }, "Página sem casa: abra a janela da extensão e vincule em Páginas sem casa."));
   const l = linhaDaCasa({ g, casa, resultado: porCasa[g.casaId], saldo: st.saldo[g.chave], previa: st.previa[g.chave] });
   const m = g.saldo?.moeda ?? casa.moeda;
-  const nomes = { ok: "ok", confira: "confira", falhou: "falhou", andamento: "em andamento" };
+  const nomes = { ok: "ok", confira: "confira", falhou: "falhou", andamento: "em andamento", nova: "casa nova" };
   const dif = l.antes != null && l.agora != null ? Math.round((l.agora - l.antes) * 100) / 100 : null;
   const quad = (rot, txt, cls = "") => el("div", { class: `q ${cls}` }, el("small", { text: rot }), el("b", { text: txt }));
-  return el("div", { class: `casa ${l.icone}`, "data-casa": g.casaId, "data-icone": l.icone }, el("div", { class: "l1 q-casa" }, el("span", { class: "nome" }, el("span", { class: `st ${l.icone}`, text: ICONE[l.icone], title: nomes[l.icone] }), el("b", { text: casa.nome })), el("div", { class: "q3" }, quad("Antes", l.antes == null ? "—" : moeda(l.antes, m), "antes"), quad("Agora", l.agora == null ? l.icone === "falhou" ? "não lida" : "—" : moeda(l.agora, m), `saldo ${l.agora == null ? l.icone === "falhou" ? "erro-t" : "mut" : "agora"}`), quad("Diferença", dif == null ? "—" : dif === 0 ? "igual" : `${dif > 0 ? "+" : "−"}${moeda(Math.abs(dif), m)}`, dif == null || dif === 0 ? "mut" : dif > 0 ? "pos" : "neg"))), l.frase ? el("div", { class: `frase ${l.icone}` }, l.frase, "") : null, g.leitor === "universal" && g.candidatos.length ? escolherSaldo(g, casa) : null, el("details", { class: "det", "data-k": `det:${g.chave}`, open: abertosUi.has(`det:${g.chave}`) }, el("summary", { text: "Detalhes técnicos" }), el("ul", {}, ...l.detalhes.map((d) => el("li", { text: d }))), el("button", { class: "lk", text: "Baixar amostra anônima", onclick: () => baixarAmostra(g) })));
+  return el("div", { class: `casa ${l.icone}`, "data-casa": g.casaId, "data-icone": l.icone }, el("div", { class: "l1 q-casa" }, el("span", { class: "nome" }, el("span", { class: `st ${l.icone}`, text: ICONE[l.icone], title: nomes[l.icone] }), el("b", { text: casa.nome })), el("div", { class: "q3" }, quad("Antes", l.antes == null ? "—" : moeda(l.antes, m), "antes"), quad("Agora", l.agora == null ? l.icone === "falhou" ? "não lida" : "—" : moeda(l.agora, m), `saldo ${l.agora == null ? l.icone === "falhou" ? "erro-t" : "mut" : "agora"}`), quad("Diferença", dif == null ? "—" : dif === 0 ? "igual" : `${dif > 0 ? "+" : "−"}${moeda(Math.abs(dif), m)}`, dif == null || dif === 0 ? "mut" : dif > 0 ? "pos" : "neg"))), l.frase ? el("div", { class: `frase ${l.icone}` }, l.frase, "") : null, g.leitor === "universal" && g.candidatos.length ? escolherSaldo(g, casa) : null, l.icone === "nova" ? el("ul", { class: "nova-falta" }, ...checklistCasaNova(g, casa).map((t) => el("li", { text: t }))) : null, el("details", { class: "det", "data-k": `det:${g.chave}`, open: abertosUi.has(`det:${g.chave}`) }, el("summary", { text: "Detalhes técnicos" }), el("ul", {}, ...l.detalhes.map((d) => el("li", { text: d }))), el("button", { class: "lk", text: "Baixar amostra anônima", onclick: () => baixarAmostra(g) })));
+}
+function checklistCasaNova(g, casa) {
+  const lembradas = (st.lembradas ?? []).filter((p) => p.casaId === casa.id);
+  const paginas = lembradas.length ? lembradas : g.paginas.map((pg) => ({ url: pg.url, aba: pg.aba, casaId: casa.id }));
+  return prontidaoCasa({ casa, paginas, status: null }).itens.filter((i) => !i.ok).map((i) => i.texto);
 }
 function baixarAmostra(g) {
   const { texto, nome } = amostraDe(g);
@@ -1151,6 +1181,7 @@ function abrirNoApp() {
 }
 chrome.storage.onChanged.addListener((mud, area) => {
   if (area === "session" && mud.progresso) st.progresso = mud.progresso.newValue ?? null, render();
+  if (area === "local" && mud.paginas) st.lembradas = Array.isArray(mud.paginas.newValue) ? mud.paginas.newValue : [], render();
   if (area === "local" && mud.resumoPainel) novoResumo(mud.resumoPainel.newValue ?? null, null);
   if (area === "session" && mud.planilhadorPedido) {
     st.planPedido = mud.planilhadorPedido.newValue ?? null;
@@ -1233,6 +1264,7 @@ async function gravarConferir() {
   let ok = true;
   let feitas = 0;
   let enviou = false;
+  let releuConf = false;
   try {
     const marcadas = itensConferir(p.lista, p.marcadas);
     const ps = await lerProstakeAgora(true);
@@ -1261,10 +1293,12 @@ async function gravarConferir() {
         const lidas = await chrome.runtime.sendMessage({ tipo: "prostake-conferir", desde: (/* @__PURE__ */ new Date()).toISOString(), ids: mandadas.map((m) => m.id) }).catch((e) => ({ erro: String(e?.message ?? e) }));
         const conf = conferirConferidas(mandadas, lidas);
         feitas = conf.filter((c) => c.ok).length;
+        releuConf = !!lidas && !lidas.erro && Array.isArray(lidas.corrigidas);
         for (const c of conf) linhas.push(`${previaConferir(p.lista, mandadas.filter((m) => m.chave === c.chave))[0] ?? c.chave}: ${c.texto}`);
-        if (conf.some((c) => !c.ok)) ok = false, linhas.unshift("PAREI: uma linha não bateu com a planilha. Confira no ProStake.");
+        if (!releuConf) ok = false, linhas.unshift(`PAREI: ${mandadas.length} mandada(s) ao ProStake, mas não consegui reler a planilha para conferir. Confira no ProStake.`);
+        else if (conf.some((c) => !c.ok)) ok = false, linhas.unshift("PAREI: uma linha não bateu com a planilha. Confira no ProStake.");
       }
-      if (recusa) ok = false, linhas.unshift(`PAREI: o ProStake não confirmou uma linha (${recusa}). ${feitas} feita(s) e conferida(s) antes disso; o resto não foi mudado.`);
+      if (recusa) ok = false, linhas.unshift(`PAREI: o ProStake não confirmou uma linha (${recusa}). ${mandadas.length && !releuConf ? `${mandadas.length} mandada(s) antes disso, sem conferir` : `${feitas} feita(s) e conferida(s) antes disso`}; o resto não foi mudado.`);
     }
   } catch (e) {
     ok = false;

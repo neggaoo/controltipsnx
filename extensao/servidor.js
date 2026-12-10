@@ -5452,7 +5452,7 @@ async function painelExtensao(db, cotacaoUsd) {
   const g = globais(casas, config, cotacaoUsd);
   return { patrimonioTotal: g.patrimonioTotal, totalCasas: totalNasCasas(g), saldoBanco: g.saldoBanco, aConfirmar, casas: casas.map((c) => {
     const em = c.ultimaLeituraSaldoEm ?? c.ultimaAtualizacao;
-    return { id: c.id, nome: c.nome, moeda: c.moeda, saldoAtual: c.saldoAtual, abertas: c.metricas.abertas, emApostas: c.metricas.pendentes, abertasFreebet: c.metricas.abertasFreebet, pendentesAntigas: c.pendentesAntigas, total: totaisCasa(c.saldoAtual, c.metricas).total, ultimaLeituraEm: em ? em.toISOString() : null, incluirNoAtualizar: c.incluirNoAtualizar && !ehBloqueada(c), arquivada: c.arquivada || ehBloqueada(c), status: c.status, leitor: c.leitor, titular: c.titular ?? null, perfil: perfilDe(contas, c.id), encerradaEm: encerradaEm(contas, c.id) };
+    return { id: c.id, nome: c.nome, moeda: c.moeda, saldoAtual: c.saldoAtual, abertas: c.metricas.abertas, emApostas: c.metricas.pendentes, abertasFreebet: c.metricas.abertasFreebet, pendentesAntigas: c.pendentesAntigas, total: totaisCasa(c.saldoAtual, c.metricas).total, ultimaLeituraEm: em ? em.toISOString() : null, nova: !c.ultimaLeituraSaldoEm, incluirNoAtualizar: c.incluirNoAtualizar && !ehBloqueada(c), arquivada: c.arquivada || ehBloqueada(c), status: c.status, leitor: c.leitor, titular: c.titular ?? null, perfil: perfilDe(contas, c.id), encerradaEm: encerradaEm(contas, c.id) };
   }) };
 }
 init_define_process_env();
@@ -6119,7 +6119,7 @@ function casarApostas(app, ps, casaDe, dataEhJogo) {
   const sobras = arestas.filter((e) => !par.has(e.ap.id) && !usadas.has(e.px.id));
   return { par, usadas, sobras };
 }
-var TIPO_CURTO = { SO_NA_CASA: "só na casa", SO_NA_PLANILHA: "só na planilha", DIFERENTE: "diferente", SEM_RESULTADO_NA_CASA: "sem resultado na extensão", FALTA_MARCAR: "falta marcar", NAO_CASOU: "não casou", CASA_SEM_LEITURA: "casa sem leitura", ANTES_DA_LEITURA: "antes da leitura", ANTES_DA_DATA: "antes da data", CASHOUT_DEVOLVIDO: "cashout devolvido", ARREDONDAMENTO: "centavos", OUTRA_CONTA: "de outra conta", BLOQUEIO_NA_PLANILHA: "linha do bloqueio", ANULADA_DEVOLVIDA: "anulada devolvida", SEM_NOME_IGUAIS: "sem nome, mesmo lucro", ABERTA_NO_BLOQUEIO: "aberta no bloqueio", CASHOUT_FORA: "cash out (fora da lista)", CASA_RESTRITA: "conta restrita", LANCADA_A_MAO: "lançada à mão" };
+var TIPO_CURTO = { SO_NA_CASA: "só na casa", SO_NA_PLANILHA: "só na planilha", DIFERENTE: "diferente", SEM_RESULTADO_NA_CASA: "sem resultado na extensão", FALTA_MARCAR: "falta marcar", NAO_CASOU: "não casou", CASA_SEM_LEITURA: "casa sem leitura", ANTES_DA_LEITURA: "antes da leitura", ANTES_DA_DATA: "antes da data", CASHOUT_DEVOLVIDO: "cashout devolvido", ARREDONDAMENTO: "centavos", OUTRA_CONTA: "de outra conta", BLOQUEIO_NA_PLANILHA: "linha do bloqueio", ANULADA_DEVOLVIDA: "anulada devolvida", SEM_NOME_IGUAIS: "sem nome, mesmo lucro", ABERTA_NO_BLOQUEIO: "aberta no bloqueio", CASHOUT_FORA: "cash out (fora da lista)", CASA_RESTRITA: "conta restrita", LANCADA_A_MAO: "lançada à mão", SEM_JOGO_FORA: "sem o jogo (fora da lista)" };
 var somaPsMes = (l) => r2(l.filter((x) => x.resultado !== "PENDENTE").reduce((s2, x) => s2 + x.lucro, 0));
 function diaBr(ms2) {
   const d = new Date(ms2 - 3 * H);
@@ -6294,6 +6294,10 @@ function conferirProstake(leitura, casas, apostasApp, mes, filtro2, agora = Date
           if (noMes(curto.data, ap.casaId)) informativos.push({ ...curto, tipo: "CASHOUT_FORA", impacto: la ?? 0, dif: `cash out${la != null ? ` (${la.toFixed(2)})` : ""}`, texto: `${txtApp(ap)}, cash out: fica em "Fora da lista" (não precisa planilhar)` });
           continue;
         }
+        if (/^oddsturbo:(aberta|resolvida):/.test(ap.idExterno ?? "") && !/ — /.test(ap.descricao.replace(/^Colar página — /, ""))) {
+          if (noMes(curto.data, ap.casaId)) informativos.push({ ...curto, tipo: "SEM_JOGO_FORA", impacto: la ?? 0, dif: `${resTxt(ap)}${la != null ? ` (${la.toFixed(2)})` : ""}`, texto: `${txtApp(ap)}, a OddsTurbo não mostra o jogo: fica em "Fora da lista" do Planilhar (planilhe à mão se quiser)` });
+          continue;
+        }
         const cand = candidataDoApp(ap);
         const semNome = /bet id|bet slip/i.test(ap.descricao);
         const livre = semNome && psCasa.some((x) => !usadas.has(x.id) && (casasDoNome(x) ?? []).includes(ap.casaId) && Math.abs(distJogo(x, ap.data.getTime())) <= 48 * H);
@@ -6316,6 +6320,16 @@ function conferirProstake(leitura, casas, apostasApp, mes, filtro2, agora = Date
         if (oc == null || px.odd == null || Math.abs(oc - px.odd) <= 0.02) {
           const t = [Math.abs(px.valor - ap.valor) > 0.015 ? `valor ${ap.valor.toFixed(2)} × ${px.valor.toFixed(2)}` : "", la != null && Math.abs(la - lp) > 0.015 ? `resultado ${la.toFixed(2)} × ${lp.toFixed(2)}` : ""].filter(Boolean).join("; ");
           if (noMes(base2.data, ap.casaId)) informativos.push({ ...base2, tipo: "ARREDONDAMENTO", dif: t, texto: `${px.evento}, ${px.mercado}: centavos de arredondamento (${t})` });
+          continue;
+        }
+      }
+      {
+        const oc = oddReal(ap.odd);
+        const oddPerto = oc == null || px.odd == null || Math.abs(oc - px.odd) <= 0.01 + 1e-9;
+        const ehOddsturbo = String(ap.idExterno ?? "").startsWith("oddsturbo:");
+        if (ehOddsturbo && la != null && lp != null && la > 0 && lp > 0 && ap.resultado === px.resultado && oddPerto && Math.abs(px.valor - ap.valor) <= CENTAVOS + 1e-3 && Math.abs(la - lp) > 0.015 && Math.abs(la - lp) <= ap.valor * 5e-3 + 0.01) {
+          const t = `resultado ${la.toFixed(2)} × ${lp.toFixed(2)} (odd da casa com 2 casas)`;
+          if (noMes(base2.data, ap.casaId)) informativos.push({ ...base2, tipo: "ARREDONDAMENTO", dif: t, texto: `${px.evento}, ${px.mercado}: arredondamento da odd (${t})` });
           continue;
         }
       }
@@ -7409,7 +7423,7 @@ function casarResolvidas(resolvidas, idsApp) {
     const [r] = rs;
     const [a] = as;
     if (!(a.valor > 0) || !(a.retorno > 0)) continue;
-    const odd = Math.round(a.retorno / a.valor * 1e3) / 1e3;
+    const odd = Number((a.retorno / a.valor).toFixed(2));
     const retorno = r.resultado === "GREEN" ? a.retorno : r.resultado === "RED" ? 0 : r.resultado === "VOID" ? a.valor : null;
     if (retorno == null) continue;
     out.set(r.id, { idAberta: a.id, odd, retorno });
@@ -8783,7 +8797,8 @@ function resultadoProstake(e, odd) {
     case "VOID":
       return { ok: { result: "void", profitLoss: 0, betAmount: v, notes: "" } };
     case "GREEN": {
-      if (ret != null && Math.abs(ret - v * odd) > Math.max(0.02, v * odd * 2e-3)) {
+      const arredOdd = String(e.id ?? "").startsWith("oddsturbo:") ? v * 5e-3 + 0.01 : 0;
+      if (ret != null && Math.abs(ret - v * odd) > Math.max(0.02, v * odd * 2e-3, arredOdd)) {
         return { fora: "RESULTADO_ESTRANHO", texto: `ganha, mas a casa pagou ${ret.toFixed(2)} e a odd ${odd} daria ${(v * odd).toFixed(2)}` };
       }
       return { ok: { result: "green", profitLoss: r22(v * (odd - 1)), betAmount: v, notes: "" } };
@@ -9185,6 +9200,36 @@ function conferirPlanilhas(p, linhas, op) {
   }
   return { itens, conferidas: doPeriodo.length };
 }
+init_define_process_env();
+function idsVistosNaPrevia(p) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const k of ["novas", "fora", "perguntas", "jaNaPlanilha", "duvidas", "dados"]) {
+    const lista2 = p[k];
+    if (!Array.isArray(lista2)) continue;
+    for (const x of lista2) {
+      const motivo = x?.motivo;
+      if (k === "fora" && (motivo === "ANTES_DO_INICIO" || motivo === "SEM_PLANILHA")) continue;
+      const id = x?.entrada?.id;
+      if (typeof id === "string" && id) ids.add(id);
+    }
+  }
+  return ids;
+}
+function apostasForaDaPagina(relatorio, vistos, desde) {
+  const out = [];
+  const ja = /* @__PURE__ */ new Set();
+  for (const pl of relatorio?.planilhas ?? []) for (const i of [...pl?.itens ?? [], ...(pl?.informativos ?? []).filter((x) => x?.tipo === "SEM_JOGO_FORA")]) {
+    if (i?.tipo !== "SO_NA_CASA" && i?.tipo !== "SEM_JOGO_FORA" || typeof i.apostaId !== "string" || !i.apostaId) continue;
+    const chave = `${i.casaId ?? i.casa ?? ""}|${i.apostaId}`;
+    if (vistos.has(i.apostaId) || ja.has(chave)) continue;
+    const t = Date.parse(i.data ?? "");
+    if (Number.isFinite(desde) && Number.isFinite(t) && t < desde) continue;
+    ja.add(chave);
+    const texto2 = String(i.texto ?? "");
+    out.push({ id: i.apostaId, casa: String(i.casa ?? "").trim(), casaId: i.casaId ?? null, jogo: String(i.jogo ?? ""), data: i.data ?? "", texto: texto2, copiar: String(i.copiar?.texto ?? texto2) });
+  }
+  return out.sort((a, b) => a.data.localeCompare(b.data));
+}
 var ErroPlanilhador = class extends Error {
 };
 var TIPO_RESPOSTAS = "planilhar-respostas";
@@ -9270,13 +9315,14 @@ async function previaDoPlanilhador(db, pedidoBruto, desdePadrao2 = PLANILHADOR_D
       if (c.entradas.length) avisos.push(`Uma casa da leitura não existe mais na extensão (ou está arquivada): ${c.entradas.length} aposta(s) fora.`);
       continue;
     }
+    const leitorCasa = db1.leitor ?? leitorDasEntradas(c.entradas);
     if (c.entradas.some((e) => e.id.startsWith(PREFIXO_RESOLVIDA))) {
-      const idsApp = db1.leitor === "oddsturbo" ? (await db.movimentacao.findMany({ where: { casaId: db1.id, tipo: "APOSTA", idExterno: { startsWith: "oddsturbo:" } }, select: { idExterno: true } })).map((m) => m.idExterno) : [];
+      const idsApp = leitorCasa === "oddsturbo" ? (await db.movimentacao.findMany({ where: { casaId: db1.id, tipo: "APOSTA", idExterno: { startsWith: "oddsturbo:" } }, select: { idExterno: true } })).map((m) => m.idExterno) : [];
       c.entradas = ligarResolvidas(c.entradas, (e) => e.id, idsApp, (e, par) => ({ ...e, id: par.idAberta, retorno: par.retorno, ...e.planilhar ? { planilhar: { ...e.planilhar, odd: par.odd } } : {} }));
     }
     const estimadas = c.entradas.filter((e) => e.planilhar?.inicioEstimado).map((e) => e.id);
     const datasGuardadas = estimadas.length ? new Map((await db.movimentacao.findMany({ where: { casaId: db1.id, tipo: "APOSTA", idExterno: { in: estimadas } }, select: { idExterno: true, data: true } })).map((m) => [m.idExterno, m.data.toISOString()])) : /* @__PURE__ */ new Map();
-    porCasa.push({ casa: { id: db1.id, nome: db1.nome, moeda: db1.moeda, planilha: db1.planilhaProstake, leitor: db1.leitor ?? leitorDasEntradas(c.entradas) }, entradas: estimadas.length ? trocarInicioEstimado(c.entradas, datasGuardadas, { manterLeitura: db1.leitor === "oddsturbo" }) : c.entradas });
+    porCasa.push({ casa: { id: db1.id, nome: db1.nome, moeda: db1.moeda, planilha: db1.planilhaProstake, leitor: leitorCasa }, entradas: estimadas.length ? trocarInicioEstimado(c.entradas, datasGuardadas, { manterLeitura: leitorCasa === "oddsturbo" }) : c.entradas });
     const g = guardadas.find((x) => x.casaId === c.casaId);
     if (g) {
       const quando = new Date(Date.parse(g.lidaEm) - 3 * 36e5).toISOString();
@@ -9320,7 +9366,10 @@ async function previaDoPlanilhador(db, pedidoBruto, desdePadrao2 = PLANILHADOR_D
     g.n++;
   }
   const perguntasPlanilha = [...semPlanilha].map(([casa, g]) => ({ id: g.id, casa, texto: /^nenhuma planilha/.test(g.texto) ? `${g.n} aposta(s) sem planilha definida (${g.texto}). Escolha a planilha desta conta em Configurações → Planilhas do ProStake; até lá não vai para nenhuma` : `${g.n} aposta(s) fora: ${g.texto} (confira a unidade da planilha no ProStake)` }));
-  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: f.entrada.planilhar ? `${f.entrada.planilhar.times ? f.entrada.planilhar.times.join(" vs ") : f.entrada.planilhar.jogo}, ${f.entrada.planilhar.mercado}: ${f.entrada.planilhar.selecao}` : null, valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}` })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos] };
+  const idsNaPrevia = idsVistosNaPrevia(p);
+  for (const c of corrigir) idsNaPrevia.add(c.c.entrada.id);
+  const foraDaPagina = apostasForaDaPagina((await ultimaLeituraProstake(db).catch(() => null))?.relatorio, idsNaPrevia, desde);
+  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: f.entrada.planilhar ? `${f.entrada.planilhar.times ? f.entrada.planilhar.times.join(" vs ") : f.entrada.planilhar.jogo}, ${f.entrada.planilhar.mercado}: ${f.entrada.planilhar.selecao}` : null, valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}` })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos], foraDaPagina };
 }
 var dynamic10 = "force-dynamic";
 var maxDuration4 = 60;
@@ -9694,6 +9743,17 @@ var extras = { "POST /api/amigos/planilhas": async (req) => {
   return json({ ok: true });
 } };
 var ROTAS = [["/api/extensao/painel", route_exports], ["/api/extensao/manuais", route_exports2], ["/api/extensao/tempos", route_exports3], ["/api/leituras", route_exports4], ["/api/leituras/previa", route_exports5], ["/api/leituras/stake", route_exports6], ["/api/leituras/roobet", route_exports7], ["/api/registro-leitura", route_exports8], ["/api/fechamento", route_exports9], ["/api/prostake", route_exports10], ["/api/prostake/outra-conta", route_exports11], ["/api/planilhador", route_exports12], ["/api/planilhador/registro", route_exports13], ["/api/config", route_exports14], ["/api/casas", route_exports15], ["/api/casas/:id", route_exports16], ["/api/entrada", route_exports17], ["/api/entrada/aprovar", route_exports18], ["/api/entrada/:id/ignorar", route_exports19], ["/api/contas", route_exports20], ["/api/extensao/saldo-retido", route_exports21], ["/api/prostake/planilhas", route_exports22], ["/api/planilhador/entradas", route_exports23], ["/api/planilhador/resposta", route_exports24]].map(([caminho, mod]) => ({ re: new RegExp(`^${caminho.replace(":id", "([^/]+)")}$`), mod }));
+var DIA_RE = /^\d{4}-\d{2}-\d{2}$/;
+async function fixarDesdePlanilhar() {
+  if (DIA_RE.test((await chrome.storage.local.get("opcoes")).opcoes?.planilharDesde ?? "")) return null;
+  const c = await prisma.casa.findFirst({ orderBy: { criadoEm: "asc" }, select: { criadoEm: true } });
+  if (!c) return null;
+  const dia = new Date(new Date(c.criadoEm).getTime() - 3 * 36e5).toISOString().slice(0, 10);
+  const opcoes = (await chrome.storage.local.get("opcoes")).opcoes ?? {};
+  if (DIA_RE.test(opcoes.planilharDesde ?? "")) return null;
+  await chrome.storage.local.set({ opcoes: { ...opcoes, planilharDesde: dia } });
+  return dia;
+}
 async function atender({ metodo = "GET", caminho, corpo: corpo9 }) {
   const url = new URL(caminho, "https://app.invalid");
   const req = new NextRequest(url.href, { method: metodo, headers: { "content-type": "application/json" }, ...corpo9 != null && metodo !== "GET" ? { body: corpo9 } : {} });
@@ -9713,6 +9773,7 @@ async function atender({ metodo = "GET", caminho, corpo: corpo9 }) {
         const nomes2 = (await planilhasEscolhidas(prisma)).map((n2) => n2.trim().toLowerCase());
         for (const c of await prisma.casa.findMany({ where: { planilhaProstake: { not: null } }, select: { id: true, planilhaProstake: true } })) if (!nomes2.includes(c.planilhaProstake.trim().toLowerCase())) await prisma.casa.update({ where: { id: c.id }, data: { planilhaProstake: null } });
       }
+      if (resp.ok && metodo === "POST" && url.pathname === "/api/casas") await fixarDesdePlanilhar().catch((e) => console.error("data do Planilhar:", e));
       if (resp.ok && metodo === "POST" && url.pathname === "/api/fechamento") await conferirManual(((await resp.clone().json()).casas ?? []).filter((c) => c.status === "NAO_CONFERIDA").map((c) => c.nome)).catch((e) => console.error("Conferência com o lucro informado:", e));
     }
   } catch (e) {
@@ -9721,4 +9782,4 @@ async function atender({ metodo = "GET", caminho, corpo: corpo9 }) {
   }
   return { status: resp.status, corpo: await resp.text() };
 }
-export { atender };
+export { atender, fixarDesdePlanilhar };

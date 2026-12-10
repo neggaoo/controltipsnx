@@ -1004,11 +1004,7 @@ var RE_VALOR_OBTIDO = new RegExp(String.raw`Retorno\s+Obtido\s*R\$\s?${NUM2}`, "
 var RE_TIME_PLACAR = /^(.+?)\s+(\d{1,3})$/;
 var numero = (t) => Number(t.replace(",", "."));
 var mesmaOdd = (t, odd) => odd != null && Math.abs(numero(t) - odd) < 1e-9;
-var oddFina = (odd, ma, mr) => {
-  if (odd == null || !ma || !mr || !(brl(ma) > 0) || !(brl(mr) > 0)) return odd;
-  const fina = Math.round(brl(mr) / brl(ma) * 1e3) / 1e3;
-  return Math.abs(fina - odd) < 6e-3 ? fina : odd;
-};
+var oddMostrada = (retorno, valor) => valor > 0 && retorno > 0 ? Number((retorno / valor).toFixed(2)) : null;
 var MARCA_DETALHES = "===== detalhes das resolvidas (abertos pela extensão) =====";
 var RE_TX = /^\d{1,2}:\d{2}\s*·\s*(Aposta|Prêmio do bilhete|Devolução do bilhete|Correção do bilhete)\s+([A-Z0-9]{6,12})\b/;
 var RE_TX_VALOR = new RegExp(String.raw`^([+-])\s?R\$\s?${NUM2}$`);
@@ -1146,7 +1142,7 @@ function cartoesCompletos(cheias, fusoMinutos) {
     if (cartoes.some((c) => c.codigo === mc[1])) continue;
     const obtido = !resultado ? void 0 : mob ? brl(mob) : resultado === "GREEN" ? retornoPossivel : resultado === "RED" ? 0 : brl(ma);
     linhas.push(ini);
-    cartoes.push({ codigo: mc[1], selecao, tipo, liga: resto.join(" · ") || null, times: [times[0], times[1]], inicio, feitaEm, valor: brl(ma), odd: oddFina(odd, ma, mr ?? (resultado === "GREEN" ? mob : null)), retorno: retornoPossivel, ...resultado && obtido != null ? { resultado, obtido } : {} });
+    cartoes.push({ codigo: mc[1], selecao, tipo, liga: resto.join(" · ") || null, times: [times[0], times[1]], inicio, feitaEm, valor: brl(ma), odd, retorno: retornoPossivel, ...resultado && obtido != null ? { resultado, obtido } : {} });
   }
   return { cartoes, incompletos, cabecas, linhas };
 }
@@ -1241,7 +1237,7 @@ var oddsturbo = { id: "oddsturbo", nome: "OddsTurbo", detectar(linhas, dica = {}
   const chavesCompletas = new Set(cartoes.map((c) => chave(c.selecao, c.valor, c.retorno)));
   const completas = cartoes.map((c, k) => {
     const tipo = tipoCurto(c.tipo) ?? c.tipo;
-    const odd = c.odd ?? (c.valor > 0 ? Math.round(c.retorno / c.valor * 1e3) / 1e3 : null);
+    const odd = c.odd ?? oddMostrada(c.retorno, c.valor);
     const jogo = c.times.join(" x ");
     return { idExterno: `oddsturbo:${c.codigo}:${chave(c.selecao, c.valor, c.retorno)}`, idAntigo: idsAntigos[k], descricao: descricaoCurta(`${jogo} — ${tipo}: ${c.selecao}`), odd, valor: c.valor, moeda: "BRL", data: c.feitaEm, dataDaAposta: true, ...c.resultado ? { situacao: "ENCERRADA", resultado: c.resultado, retorno: c.obtido ?? 0 } : { situacao: "ABERTA" }, planilhar: { jogo, times: c.times, mercado: tipo, selecao: c.selecao, odd, inicio: c.inicio, esporte: esporteDoTexto(c.tipo, c.liga, jogo) ?? "Futebol", multipla: false } };
   });
@@ -1257,7 +1253,7 @@ var oddsturbo = { id: "oddsturbo", nome: "OddsTurbo", detectar(linhas, dica = {}
     }
     return [{ idExterno: idsRes[k], descricao: descricaoCurta(r.selecao), odd: null, valor: r.valor, moeda: "BRL", data, dataDaAposta: true, situacao: "ENCERRADA", resultado: r.resultado, ...r.resultado === "RED" ? { retorno: 0 } : r.resultado === "VOID" ? { retorno: r.valor } : {}, planilhar: { jogo: r.selecao, times: null, mercado: r.selecao, selecao: r.selecao, odd: null, inicio: data, esporte: "Futebol", multipla: r.multipla, inicioEstimado: true } }];
   });
-  const apostas = brutas.flatMap((b, k) => !b.multipla && chavesCompletas.has(chave(b.selecao, b.valor, b.retorno)) ? [] : [{ idExterno: ids[k], descricao: descricaoCurta(b.selecao), odd: b.valor > 0 ? Math.round(b.retorno / b.valor * 1e3) / 1e3 : null, valor: b.valor, moeda: "BRL", data, dataDaAposta: true, situacao: "ABERTA", planilhar: { jogo: b.selecao, times: null, mercado: b.selecao, selecao: b.selecao, odd: b.valor > 0 ? Math.round(b.retorno / b.valor * 1e3) / 1e3 : null, inicio: data, esporte: "Futebol", multipla: b.multipla, inicioEstimado: true } }]);
+  const apostas = brutas.flatMap((b, k) => !b.multipla && chavesCompletas.has(chave(b.selecao, b.valor, b.retorno)) ? [] : [{ idExterno: ids[k], descricao: descricaoCurta(b.selecao), odd: oddMostrada(b.retorno, b.valor), valor: b.valor, moeda: "BRL", data, dataDaAposta: true, situacao: "ABERTA", planilhar: { jogo: b.selecao, times: null, mercado: b.selecao, selecao: b.selecao, odd: oddMostrada(b.retorno, b.valor), inicio: data, esporte: "Futebol", multipla: b.multipla, inicioEstimado: true } }]);
   const bilhetes = bilhetesTransacoes(cheias);
   const abertasCompletas = abertasDaAba(dica.aba, cheias, lidos, linhasLidos, completas, brutas, chave);
   return { leitor: "oddsturbo", nomeCasa: "OddsTurbo", saldo, transacoes: [], apostas: [...completas, ...apostas, ...encerradas], descartadas: 0, avisos, ...bilhetes.length ? { bilhetes } : {}, ...abertasCompletas ? { abertasCompletas } : {} };
@@ -2502,7 +2498,16 @@ function agruparPaginas(paginas, casas, lembrados, fusoMinutos) {
     g.avisos.push(`Leitura incompleta (falhou: ${quais}), nenhum fechamento de aposta proposto nesta leitura${fora6 ? ` (${fora6} aposta(s) com resultado ficaram de fora)` : ""}; tente de novo.`);
   }
   for (const g of grupos.values()) if (!g.saldo && g.saldoTopo != null && g.paginas.some((p) => /\/transactions\//.test(p.url))) g.saldo = { valor: g.saldoTopo, moeda: "USD" };
-  return [...grupos.values()].map(({ saldoEm: _s, saldoTopo: _t, ...g }) => g.leitor !== "universal" ? { ...g, candidatos: [] } : g);
+  const novas = new Set(casas.filter((c) => c.nova === true && (c.inicialNestaLeitura === true || !Number(c.saldoAtual ?? 0))).map((c) => c.id));
+  return [...grupos.values()].map(({ saldoEm: _s, saldoTopo: _t, ...g }) => {
+    if (g.leitor !== "universal") return { ...g, candidatos: [] };
+    if (!g.saldo && g.casaId && novas.has(g.casaId) && g.candidatos.length) {
+      const c = g.candidatos[0];
+      const moeda = c.moeda ?? casas.find((x) => x.id === g.casaId)?.moeda ?? "BRL";
+      return { ...g, saldo: { valor: c.valor, moeda }, candidatos: [], saldoInicial: true };
+    }
+    return g;
+  });
 }
 function juntarParaPlanilhar(g, r) {
   const lista = g.paraPlanilhar = g.paraPlanilhar ?? [];
@@ -2662,7 +2667,7 @@ function resultadoDasCasas(grupos, saldoAuto, previas, confirmadas = {}, onde = 
     const s = saldoAuto[g.chave];
     const p = previas[g.chave];
     const temItens = g.transacoes.length > 0 || g.apostas.length > 0;
-    if (s?.status === "gravando" || !s && g.saldo && g.leitor !== "universal" || temItens && !p) continue;
+    if (s?.status === "gravando" || !s && g.saldo && (g.leitor !== "universal" || g.saldoInicial) || temItens && !p) continue;
     if (s?.status === "erro") {
       out[g.casaId] = falhou(`O saldo não foi gravado: ${s.erro ?? "erro"}`);
       continue;
@@ -2835,6 +2840,8 @@ function fraseDaFalha(nome, pagina, motivo = "") {
   if (/vazia|não carregou|tempo|instável/i.test(d)) return `${nome}: a página não carregou direito. Tente de novo.`;
   return `${nome}: não consegui ler. Abra a página da casa e tente de novo.`;
 }
+var NOVA_FRASE = "Casa nova: abra a página de saldo e de Minhas apostas e salve.";
+var NOVA_FRASE_ERRO = "Casa nova: li a página, mas o saldo não foi gravado — veja Detalhes técnicos e tente de novo.";
 function linhaDaCasa(o) {
   const { g, casa, resultado: r, saldo: s, previa: p } = o;
   const antes = s?.anterior ?? (typeof casa.saldoAtual === "number" ? casa.saldoAtual : null);
@@ -2858,6 +2865,11 @@ function linhaDaCasa(o) {
     frase = /suspeito/.test(m) ? "Saldo caiu muito: confira em cima." : /toque no saldo/.test(m) ? "Escolha o saldo certo na extensão." : "Itens novos: confira em cima.";
   } else if (r?.estado === "ok") icone = "ok";
   else if (s?.status === "antiga") icone = "confira", frase = "Leitura antiga: atualize de novo.";
+  if (casa.nova && (icone === "falhou" || icone === "confira" && /toque no saldo/.test(r?.motivo ?? ""))) {
+    if (frase) detalhes.unshift(frase);
+    icone = "nova";
+    frase = s?.status === "erro" && !g.paginas.some((pg) => !pg.ok) ? NOVA_FRASE_ERRO : NOVA_FRASE;
+  }
   return { icone, antes, agora, frase, detalhes };
 }
 var textoEsperaSaldo = (e) => !e || e.estado === "ok" ? "" : e.estado === "sem-login" ? " (a página estava sem login)" : ` (o saldo ${e.estado === "zero" ? "ficou em 0,00" : "não apareceu"} em ${Math.round((e.ms ?? 0) / 1e3)} s${e.recarregou ? ", nem depois de recarregar" : ""})`;
