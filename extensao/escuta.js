@@ -322,7 +322,7 @@
     if (!await esperarCopia("betby:apostas", n0)) return { erro: "copia-falhou" };
     if (pedidoBetby?.status !== status) return { erro: "pedido-nao-trocou" };
     const total = Number(r.j.count);
-    return { ok: true, qtd: r.j.results.length, limite: lim, total: Number.isFinite(total) ? total : null, fim: r.j.results.length < lim || Number.isFinite(total) && lim >= total };
+    return { ok: true, qtd: r.j.results.length, limite: lim, total: Number.isFinite(total) ? total : null, itens: RECORTE["betby:apostas"](r.j)?.results ?? null, fim: r.j.results.length < lim || Number.isFinite(total) && lim >= total };
   }
   function anotarDuelTx(url, cab, cred) {
     try {
@@ -359,7 +359,7 @@
     if (!Array.isArray(r.j?.results)) return { erro: "formato" };
     if (!await esperarCopia("betby:apostas", n0)) return { erro: "copia-falhou" };
     const total = Number(r.j.count);
-    return { ok: true, qtd: r.j.results.length, fim: r.j.results.length < lim || Number.isFinite(total) && (k + 1) * lim >= total };
+    return { ok: true, qtd: r.j.results.length, itens: RECORTE["betby:apostas"](r.j)?.results ?? null, fim: r.j.results.length < lim || Number.isFinite(total) && (k + 1) * lim >= total };
   }
   Object.defineProperty(window, "__ccEscuta", { value: Object.freeze({ tirar: () => guardadas.splice(0), proximaDefinido, proximaBetby, listaBetby, infoBetby: () => pedidoBetby ? { status: pedidoBetby.status, limite: pedidoBetby.limite, total: pedidoBetby.total } : null, temPedidoDefinido: () => !!pedidoDef, contar: (op) => guardadas.filter((g) => g.operacao === op).length, total: () => guardadas.filter((g) => !g.falhou && !/saldo|balance|count/i.test(g.operacao ?? "")).length, temSessaoProstake: () => !!sessaoPs, maisAntiga: (op) => {
     let m = null;

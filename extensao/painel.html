@@ -35,6 +35,13 @@
       details summary { cursor: pointer; color: var(--mfg); font-size: 12px; margin-top: 2px; }
       
       .card.casas { padding: 2px 12px; }
+      
+      .plan-topo { position: sticky; top: 0; z-index: 3; margin: 8px -16px; padding: 8px 16px; background: var(--card); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); box-shadow: 0 8px 10px -10px rgba(0, 0, 0, 0.45); }
+      .plan-topo .plan-botoes { margin: 6px 0; }
+      .plan-topo #plan-gravar { width: 100%; }
+      .plan-casas { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+      .plan-casa { font-size: 12px; line-height: 1.6; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
+      .plan-mais { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
       .casa { padding: 8px 0; }
       .casa + .casa { border-top: 1px solid var(--muted); }
       .l1 { display: flex; align-items: center; gap: 8px; }

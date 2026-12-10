@@ -100,7 +100,7 @@ Deixe as casas e o ProStake **logados** no mesmo Chrome.
 Na janela da Banca, toque em **Atualizar**. Ela abre as páginas lembradas de cada casa, lê saldo, apostas e transações e confere com a planilha. O resumo aparece no **painel lateral**. Confira e toque em **Confirmar**.
 
 ### Planilhar
-Toque em **Planilhar**. O painel lateral mostra as apostas novas que ainda não estão na planilha. Desmarque o que não quiser e toque em **Gravar**. Nada é gravado antes do seu clique.
+Toque em **Planilhar**. O painel lateral mostra as apostas novas que ainda não estão na planilha. Desmarque o que não quiser e toque em **Gravar**. Nada é gravado antes do seu clique. Com muitas apostas, a lista mostra 30 por vez (**Ver mais 30** ou **Ver todas**); no topo, fixos, ficam o total por casa, **Marcar todas / Desmarcar todas** (valem para todas, inclusive as que ainda não estão na tela) e o botão **Gravar**, que diz quantas vai gravar.
 
 ### Corrigir
 Toque em **Corrigir**. A Banca mostra as apostas que já terminaram nas casas, mas estão pendentes ou com resultado diferente na planilha. Confira e toque em **Gravar resultados**.

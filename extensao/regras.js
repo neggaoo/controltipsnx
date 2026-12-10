@@ -129,6 +129,63 @@ export function decidirDefinido({ alvo, resumo, paginas, ativas = null, faltaram
   if (paginas >= DEFINIDO_MAX_PAGINAS + 1) return "limite";
   return "seguir";
 }
+export const DEFINIDO_CACHE_MS = 24 * 60 * 60 * 1e3;
+export const STATUS_FINAL_STAKE = /* @__PURE__ */ new Set(["settled", "settledManual", "cashout", "cancelled"]);
+const idDefinido = (x) => typeof x?.bet?.id === "string" ? x.bet.id : null;
+export function itensDefinido(rede) {
+  return (Array.isArray(rede) ? rede : []).filter((r) => r?.operacao === "SportSportList" && Array.isArray(r.corpo?.data?.user?.sportBetList)).flatMap((r) => r.corpo.data.user.sportBetList);
+}
+export function caudaDefinido(frescos, guarda, agora, alvo) {
+  if (!guarda || !Array.isArray(guarda.itens) || !Number.isFinite(guarda.em) || agora < guarda.em || agora - guarda.em > DEFINIDO_CACHE_MS) return null;
+  const t = Date.parse(alvo ?? "");
+  const cobre = guarda.fim === true || Number.isFinite(guarda.maisAntiga) && Number.isFinite(t) && guarda.maisAntiga <= t - DEFINIDO_FOLGA_MS;
+  if (!cobre) return null;
+  const ids = (Array.isArray(frescos) ? frescos : []).map(idDefinido);
+  if (!ids.length || ids.some((id) => !id)) return null;
+  const naGuarda = new Set(guarda.itens.map(idDefinido));
+  const lidos = new Set(ids);
+  for (let i = 0; i < ids.length; i++) {
+    if (!naGuarda.has(ids[i])) continue;
+    const acima = new Set(ids.slice(0, i));
+    const seq = guarda.itens.filter((x) => !acima.has(idDefinido(x)));
+    const j = seq.findIndex((x) => idDefinido(x) === ids[i]);
+    const resto = ids.length - i;
+    if (j !== 0 || resto > seq.length) continue;
+    let bate = true;
+    for (let k = 0; k < resto && bate; k++) bate = idDefinido(seq[j + k]) === ids[i + k];
+    if (!bate) continue;
+    const cauda = seq.slice(j + resto).filter((x) => !lidos.has(idDefinido(x)));
+    if (cauda.some((x) => !idDefinido(x) || !STATUS_FINAL_STAKE.has(x.bet.status))) return null;
+    return { cauda, motivo: guarda.fim === true ? "fim" : "chegou" };
+  }
+  return null;
+}
+export function guardaDefinido(itens, motivo, em) {
+  const ts = itens.map((x) => Date.parse(x?.bet?.updatedAt)).filter(Number.isFinite);
+  return { em, itens, fim: motivo === "fim", maisAntiga: ts.length ? Math.min(...ts) : null };
+}
+export const STATUS_FINAL_BETBY = /* @__PURE__ */ new Set(["won", "lost", "refund", "refunded", "void", "cashout", "cashed_out", "canceled", "cancelled", "half_won", "half_lost"]);
+const stBetby = (x) => typeof x?.status === "string" ? x.status.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
+const idBetby = (x) => x?.id != null && String(x.id) !== "" ? String(x.id) : null;
+export function caudaBetby(pagina, guarda, agora, vistos = null) {
+  if (!guarda || guarda.fim !== true || !Array.isArray(guarda.itens) || !Number.isFinite(guarda.em) || agora < guarda.em || agora - guarda.em > DEFINIDO_CACHE_MS) return null;
+  const ids = (Array.isArray(pagina) ? pagina : []).map(idBetby);
+  if (!ids.length || ids.some((id) => !id)) return null;
+  const viu = /* @__PURE__ */ new Set([...vistos ?? [], ...ids]);
+  const naGuarda = new Set(guarda.itens.map(idBetby));
+  for (let i = 0; i < ids.length; i++) {
+    if (ids.slice(0, i).some((id) => naGuarda.has(id))) return null;
+    const j = guarda.itens.findIndex((x) => idBetby(x) === ids[i]);
+    if (j < 0 || j + (ids.length - i) > guarda.itens.length) continue;
+    let bate = true;
+    for (let k = 0; i + k < ids.length && bate; k++) bate = idBetby(guarda.itens[j + k]) === ids[i + k];
+    if (!bate || guarda.itens.slice(0, j).some((x) => !viu.has(idBetby(x)))) continue;
+    const cauda = guarda.itens.slice(j + ids.length - i);
+    if (cauda.some((x) => !idBetby(x) || !STATUS_FINAL_BETBY.has(stBetby(x)))) return null;
+    return { cauda };
+  }
+  return null;
+}
 export const PROIBIDO = /apostar|place bet|bet now|sacar|cash ?out|withdraw$|depositar|deposit$|b[oô]nus|resgatar|claim|confirmar|confirm|enviar|send|comprar|buy|vender|sell|sair|log ?out|excluir|delete/i;
 export function planejarLeitura(paginas, pular = []) {
   const ler = [];
@@ -248,20 +305,32 @@ export function abasDaCasa(url) {
 export function regraDaCasa(url, pagina) {
   const r = ABAS_AUTORIZADAS.find((x) => bateRegra(x, url)) ?? (pagina ? ABAS_AUTORIZADAS.find((x) => x.conteudo?.(pagina)) : void 0);
   if (!r) return { lerAntes: false, passos: [], naoSelecionavel: null, moedaTopo: null, esperarTopo: false, quadros: false };
-  return { lerAntes: !!r.lerAntes, passos: r.passos ?? r.abas.map((aba) => ({ aba })), naoSelecionavel: r.naoSelecionavel ?? null, moedaTopo: r.moedaTopo ?? null, esperarTopo: !!r.esperarTopo, quadros: !!r.quadros, cupom: r.cupom ?? null, ...r.esperarRede ? { esperarRede: r.esperarRede } : {}, ...r.redeMinimo ? { redeMinimo: r.redeMinimo } : {}, ...r.betbyDireto ? { betbyDireto: true } : {}, ...r.lerAntesAmostra ? { lerAntesAmostra: r.lerAntesAmostra } : {} };
+  return { lerAntes: !!r.lerAntes, passos: r.passos ?? r.abas.map((aba) => ({ aba })), naoSelecionavel: r.naoSelecionavel ?? null, moedaTopo: r.moedaTopo ?? null, esperarTopo: !!r.esperarTopo, quadros: !!r.quadros, cupom: r.cupom ?? null, ...r.esperarRede ? { esperarRede: r.esperarRede } : {}, ...r.redeMinimo ? { redeMinimo: r.redeMinimo } : {}, ...r.redeBasta ? { redeBasta: r.redeBasta } : {}, ...r.betbyDireto ? { betbyDireto: true } : {}, ...r.lerAntesAmostra ? { lerAntesAmostra: r.lerAntesAmostra } : {} };
 }
 export function passosDaVez(regra, url, urlsDaVez) {
-  if (!amostraAntes(regra, url)) return regra.passos;
-  const { hostname } = new URL(url);
-  const outra = (urlsDaVez ?? []).some((x) => {
+  const ehStakeRegra = (regra?.passos ?? []).some((p) => p.aba === "Definido" && p.maisAntigas);
+  if (!amostraAntes(regra, url) && !ehStakeRegra) return regra.passos;
+  let u0;
+  try {
+    u0 = new URL(url);
+  } catch {
+    return regra.passos;
+  }
+  const temNaVez = (re) => (urlsDaVez ?? []).some((x) => {
     try {
       const u = new URL(x);
-      return u.hostname === hostname && /\/transactions\/(deposits|withdrawals)\/?$/i.test(u.pathname);
+      return u.hostname === u0.hostname && x !== url && re.test(u.pathname);
     } catch {
       return false;
     }
   });
-  return outra ? regra.passos.filter((p) => !/^(Depósitos|Retiradas)$/.test(p.aba ?? "")) : regra.passos;
+  const RE_TX = /\/transactions\/(deposits|withdrawals)\/?$/i;
+  const RE_APOSTAS = /\/my-bets(\/|$)/i;
+  const sem = (re) => regra.passos.filter((p) => !re.test(p.aba ?? ""));
+  const tirar = [];
+  if (!RE_TX.test(u0.pathname) && temNaVez(RE_TX)) tirar.push("Depósitos", "Retiradas");
+  if (!RE_APOSTAS.test(u0.pathname) && ehStakeRegra && temNaVez(RE_APOSTAS)) tirar.push("Ativo", "Definido");
+  return tirar.length ? sem(new RegExp(`^(${tirar.join("|")})$`)) : regra.passos;
 }
 export function amostraAntes(regra, url) {
   const a = regra?.lerAntesAmostra;
@@ -1249,6 +1318,23 @@ export function marcadasComPlanilhas(lista, marcadas, desmarcadas) {
   const ef = { ...marcadas ?? {} };
   for (const i of lista?.itens ?? []) if (i.planilha && fora.has(i.planilha.id)) ef[i.chave] = false;
   return ef;
+}
+export function totaisPorCasaPlan(itens, marcas) {
+  const m = /* @__PURE__ */ new Map();
+  for (const i of itens ?? []) {
+    const casa = String(i.casa ?? "").trim() || "Sem casa";
+    const t = m.get(casa) ?? { casa, total: 0, marcadas: 0 };
+    t.total++;
+    if (marcas?.[i.chave] !== false) t.marcadas++;
+    m.set(casa, t);
+  }
+  return [...m.values()].sort((a, b) => b.total - a.total || a.casa.localeCompare(b.casa, "pt-BR"));
+}
+export const PLAN_PASSO = 30;
+export function janelaPlan(total, limite) {
+  const mostrar = Math.max(0, Math.min(total, Number.isFinite(limite) ? limite : PLAN_PASSO));
+  const faltam = total - mostrar;
+  return { mostrar, faltam, proximo: Math.min(PLAN_PASSO, faltam) };
 }
 export function gravadasPorPlanilha(lista, chaves) {
   const ok = new Set(chaves ?? []);

@@ -1,7 +1,7 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
 import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
-import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
+import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, janelaPlan, PLAN_PASSO, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
 .qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
@@ -727,6 +727,7 @@ async function gravarPlanilhador() {
   st.plan = { ...p, gravando: null, resposta: ultima ?? p.resposta, psPrevia: psDaUltima, lista, marcadas: Object.fromEntries((lista?.itens ?? []).map((i) => [i.chave, p.marcadas[i.chave] ?? true])), resultado: { ok, feitas, linhas, porPlanilha: gravadasPorPlanilha(p.lista, chavesGravadas) } };
   render();
 }
+const planVer = /* @__PURE__ */ new Map();
 const usaCaixinhas = (l) => !!l && (l.planilhas ?? []).length > 0;
 const marcasDoGravar = (p) => usaCaixinhas(p.lista) ? marcadasComPlanilhas(p.lista, p.marcadas, st.plDesmarcadas) : p.marcadas;
 function alternarPlanilha(id, marcada) {
@@ -772,10 +773,24 @@ function cartaoPlanilhador(lendo, fonte) {
     const vista = novoCr ? vistaCorrigir(l, marcasDoGravar(p)) : null;
     if (novoCr) filhos.push(...corrigirNovo(p, l, vista, ocupado, desm, cx));
     else filhos.push(el("div", { class: `rf-linha ${l.vazio && !l.fora.length && !(l.foraDaPagina ?? []).length ? "ok" : ""}`, id: "plan-titulo" }, el("b", { text: l.titulo }), el("span", { class: "rf-v fraco", text: l.lidoEm })));
+    const velhas = casasAntigas(fonte);
+    const ef = novoCr || l.vazio ? null : marcasDoGravar(p);
+    const nGravar = ef ? l.itens.filter((i) => ef[i.chave] !== false).length : 0;
+    if (ef) {
+      const marcar2 = (v) => (p.marcadas = Object.fromEntries(l.itens.map((i) => [i.chave, v])), render());
+      const totais = totaisPorCasaPlan(l.itens, ef);
+      filhos.push(el("div", { class: "plan-topo", id: "plan-topo" }, el("div", { class: "plan-casas", id: "plan-por-casa" }, ...totais.map((t) => el("span", { class: "plan-casa", "data-casa": t.casa, title: `${t.marcadas} de ${t.total} marcadas`, text: t.marcadas === t.total ? `${t.casa} · ${t.total}` : `${t.casa} · ${t.marcadas} de ${t.total}` }))), el("div", { class: "plan-botoes" }, el("button", { class: "btn peq", id: "plan-marcar", text: l.itens.length > PLAN_PASSO ? `Marcar todas (${l.itens.length})` : "Marcar todas", disabled: ocupado, onclick: () => marcar2(true) }), el("button", { class: "btn peq", id: "plan-desmarcar", text: "Desmarcar todas", disabled: ocupado, onclick: () => marcar2(false) })), el("button", { class: "btn", id: "plan-gravar", text: p.gravando || (l.alerta ? "Gravar travado: leitura do ProStake antiga" : velhas ? "Gravar travado: leitura das casas antiga" : `Gravar ${nGravar} no ProStake`), disabled: ocupado || !nGravar || !!l.alerta || velhas, onclick: gravarPlanilhador })));
+    }
     if (p.botao === "planilhar" && (p.motivos ?? []).length) filhos.push(el("div", { class: "rf-grupo", id: "plan-motivos" }, el("div", { class: "rf-frase", text: l.vazio ? "Por que não há nada para planilhar:" : "Casas sem aposta nova:" }), ...p.motivos.map((m) => el("div", { class: "rf-item", "data-casa": m.casa, text: m.texto }))));
-    for (const i of novoCr ? [] : l.itens) {
+    const chaveVer = `${fonte?.chave ?? ""}|${p.botao}`;
+    const jan = janelaPlan(novoCr ? 0 : l.itens.length, planVer.get(chaveVer) ?? PLAN_PASSO);
+    for (const i of novoCr ? [] : l.itens.slice(0, jan.mostrar)) {
       const fora = !!i.planilha && desm.has(i.planilha.id);
       filhos.push(el("label", { class: `item plan-item${fora ? " pl-fora" : ""}`, "data-chave": i.chave }, el("input", { type: "checkbox", checked: !fora && p.marcadas[i.chave] !== false, disabled: ocupado || fora, onchange: (ev) => (p.marcadas[i.chave] = ev.target.checked, render()) }), el("span", {}, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("small", { text: t }))), cx && i.planilha ? el("span", { class: "pl-dest", text: fora ? `não vai (${i.planilha.nome} desmarcada)` : `→ ${i.planilha.nome}` }) : null));
+    }
+    if (jan.faltam > 0) {
+      const ver = (n) => (planVer.set(chaveVer, n), render());
+      filhos.push(el("div", { class: "plan-mais", id: "plan-mais" }, el("button", { class: "btn peq", id: "plan-ver-mais", text: `Ver mais ${jan.proximo} (faltam ${jan.faltam})`, onclick: () => ver(jan.mostrar + jan.proximo) }), jan.faltam > jan.proximo ? el("button", { class: "btn peq", id: "plan-ver-todas", text: `Ver todas (${l.itens.length})`, onclick: () => ver(l.itens.length) }) : null));
     }
     if (l.perguntas.length) filhos.push(el("div", { class: "rf-frase", text: "Perguntas (não entram até você responder):" }), ...(l.perguntasResp ?? l.perguntas.map((t) => ({ texto: t }))).map((q) => perguntaPlanilhar(p, q, ocupado)));
     if (l.fora.length) filhos.push(el("details", { class: "rf-grupo fraco", "data-k": "plan-fora", open: abertosUi.has("plan-fora") || l.vazio }, el("summary", {}, el("span", { text: "Fora da lista" }), el("span", { class: "rf-v", text: String(l.fora.length) })), ...l.fora.map((f) => el("div", { class: "rf-item" }, el("b", { text: f.titulo }), `, ${f.texto}`))));
@@ -795,12 +810,8 @@ function cartaoPlanilhador(lendo, fonte) {
       filhos.push(...rodapeCorrigir(p, l, vista, fonte, ocupado));
       return el("div", { class: "card", id: "planilhador" }, ...filhos);
     }
-    if (!l.vazio) {
-      const ef = marcasDoGravar(p);
-      const n = l.itens.filter((i) => ef[i.chave] !== false).length;
-      const velhas = casasAntigas(fonte);
-      const marcar2 = (v) => (p.marcadas = Object.fromEntries(l.itens.map((i) => [i.chave, v])), render());
-      filhos.push(el("div", { class: "plan-botoes" }, el("button", { class: "btn peq", id: "plan-marcar", text: "Marcar todas", disabled: ocupado, onclick: () => marcar2(true) }), el("button", { class: "btn peq", id: "plan-desmarcar", text: "Desmarcar todas", disabled: ocupado, onclick: () => marcar2(false) })), el("button", { class: "btn", id: "plan-gravar", text: p.gravando || (l.alerta ? "Gravar travado: leitura do ProStake antiga" : velhas ? "Gravar travado: leitura das casas antiga" : vista ? vista.botao : `Gravar ${n} no ProStake`), disabled: ocupado || !n || !!l.alerta || velhas, onclick: gravarPlanilhador }), el("div", { class: "rf-item fraco", text: velhas ? "A leitura das casas tem mais de 30 min: clique de novo em Planilhar/Corrigir resultados na tela inicial." : l.alerta ? "Clique de novo no botão acima para ler o ProStake de agora." : "Grava só as marcadas e confere na planilha (usa a leitura do ProStake deste botão se tiver menos de 1 min; senão relê). Para no 1º erro ou se algo não bater." }));
+    if (ef) {
+      filhos.push(el("div", { class: "rf-item fraco", id: "plan-nota", text: velhas ? "A leitura das casas tem mais de 30 min: clique de novo em Planilhar/Corrigir resultados na tela inicial." : l.alerta ? "Clique de novo no botão acima para ler o ProStake de agora." : "Grava só as marcadas e confere na planilha (usa a leitura do ProStake deste botão se tiver menos de 1 min; senão relê). Para no 1º erro ou se algo não bater." }));
     }
   }
   return el("div", { class: "card", id: "planilhador" }, ...filhos);

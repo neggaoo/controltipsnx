@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, alvoDoPlanilhar, stakeCobreDesde } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, caudaBetby, caudaDefinido, itensDefinido, guardaDefinido, alvoDoPlanilhar, stakeCobreDesde } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -1761,7 +1761,7 @@ async function paginarMyBets(tabId, corteMs = null, direta = null) {
   }
   return { paginas, motivo: parar ? "parado" : motivo };
 }
-async function myBetsDireta(tabId, status) {
+async function myBetsDireta(tabId, status, aoPagina = null) {
   const chamar = (func, args = []) => chrome.scripting.executeScript({ target: alvoDe(tabId), world: "MAIN", func, args }).then(([r]) => r?.result).catch((e) => ({ erro: String(e?.message ?? e).slice(0, 80) }));
   const info = await chamar(() => window.__ccEscuta?.infoBetby?.() ?? null);
   if (!info || info.erro || typeof status === "string" && info.status !== status) return null;
@@ -1775,7 +1775,10 @@ async function myBetsDireta(tabId, status) {
     diag.push(d.ok ? `p${paginas + 1}:${d.qtd}` : `p${paginas + 1}:${d.erro}`);
     if (d.ok) {
       paginas++;
-      if (d.fim || !d.qtd) return fim(paginas, "fim");
+      const ultimaPg = !!d.fim || !d.qtd;
+      const daGuarda = aoPagina ? aoPagina(d.itens, ultimaPg) : false;
+      if (ultimaPg) return fim(paginas, "fim");
+      if (daGuarda) return fim(paginas, "guarda");
       continue;
     }
     const falha = decidirFalhaDireta({ paginas, status: d.status, erro: d.erro });
@@ -1783,14 +1786,28 @@ async function myBetsDireta(tabId, status) {
   }
   return fim(paginas, parar ? "parado" : "limite");
 }
-async function betbyDiretoAba(tabId) {
+async function betbyDiretoAba(tabId, chaveGuarda = null) {
   const chamar = (func, args = []) => chrome.scripting.executeScript({ target: alvoDe(tabId), world: "MAIN", func, args }).then(([r]) => r?.result).catch((e) => ({ erro: String(e?.message ?? e).slice(0, 80) }));
   const info = await chamar(() => window.__ccEscuta?.infoBetby?.() ?? null);
-  if (!info || info.erro) return `My Bets: a página não pediu a lista (${info?.erro ?? "sem pedido"}), só o que ela mostrou foi lido.`;
+  if (!info || info.erro) return { aviso: `My Bets: a página não pediu a lista (${info?.erro ?? "sem pedido"}), só o que ela mostrou foi lido.` };
   const problemas = [];
+  const { betbyGuarda } = chaveGuarda ? await chrome.storage.local.get("betbyGuarda").catch(() => ({})) : {};
+  const guarda = chaveGuarda ? betbyGuarda?.[chaveGuarda] ?? null : null;
+  let todas = null;
+  let cauda = null;
+  let motivoTodas = null;
+  const aoPaginaTodas = (itens, ultimaPg = false) => {
+    if (!todas || !Array.isArray(itens)) return todas = null, false;
+    todas.push(...itens);
+    if (ultimaPg) return false;
+    const c = caudaBetby(itens, guarda, Date.now(), todas.map((x) => String(x?.id)));
+    if (c) cauda = c.cauda;
+    return !!c;
+  };
   const nome = (s) => s === STATUS_BETBY.Open ? "Em aberto" : s === STATUS_BETBY.All ? "Todas" : s;
   const resto = async (status) => {
-    const r = await myBetsDireta(tabId, status);
+    const r = await myBetsDireta(tabId, status, status === STATUS_BETBY.All ? aoPaginaTodas : null);
+    if (status === STATUS_BETBY.All) motivoTodas = r?.motivo ?? null;
     if (!r) problemas.push(`"${nome(status)}": a página seguinte não veio`);
     else if (["recusou", "direta-falhou", "limite"].includes(r.motivo)) problemas.push(`"${nome(status)}": parou na página ${r.paginas} (${r.motivo}${r.direta ? `: ${r.direta}` : ""})`);
   };
@@ -1804,9 +1821,26 @@ async function betbyDiretoAba(tabId) {
       problemas.push(`"${nome(status)}": ${l.erro ?? "sem resposta"}`);
       continue;
     }
+    if (status === STATUS_BETBY.All) {
+      todas = Array.isArray(l.itens) ? [...l.itens] : null;
+      const c = todas && !l.fim ? caudaBetby(l.itens, guarda, Date.now()) : null;
+      if (c) {
+        cauda = c.cauda;
+        motivoTodas = "guarda";
+        continue;
+      }
+      if (l.fim) motivoTodas = "fim";
+    }
     if (!l.fim) await resto(status);
   }
-  return problemas.length ? `My Bets: ${problemas.join("; ")}, as apostas mais antigas podem não ter sido lidas.` : null;
+  if (chaveGuarda && todas && ["fim", "guarda"].includes(motivoTodas)) {
+    const itens = motivoTodas === "guarda" ? [...todas, ...cauda ?? []] : todas;
+    const nova = { em: motivoTodas === "guarda" && guarda ? guarda.em : Date.now(), itens, fim: true };
+    const { betbyGuarda: atual } = await chrome.storage.local.get("betbyGuarda").catch(() => ({}));
+    await chrome.storage.local.set({ betbyGuarda: { ...atual ?? {}, [chaveGuarda]: nova } }).catch(() => {
+    });
+  }
+  return { aviso: problemas.length ? `My Bets: ${problemas.join("; ")}, as apostas mais antigas podem não ter sido lidas.` : null, ...cauda?.length ? { cauda } : {} };
 }
 async function esperarPronto(tabId, pronto, max = ESPERA_MAX) {
   const inicio = Date.now();
@@ -1975,7 +2009,7 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
           break;
         }
         if (n !== ultima) [ultima, mudouEm] = [n, Date.now()];
-        const d = esperaRede({ contagem: n, quietoMs: Date.now() - mudouEm, decorridoMs: Date.now() - t0r, ...regra.redeMinimo ? { minimo: regra.redeMinimo } : {} });
+        const d = esperaRede({ contagem: n, quietoMs: Date.now() - mudouEm, decorridoMs: Date.now() - t0r, ...regra.redeMinimo || regra.redeBasta ? { minimo: regra.redeMinimo ?? regra.redeBasta } : {} });
         esperaDiag = { respostas: n, ms: Date.now() - t0r, desfecho: d };
         if (d === "ler") break;
         if (d === "nao-chegou") {
@@ -1986,8 +2020,10 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
       }
     }
     if (regra.betbyDireto) {
-      const aviso = semRede ? null : await betbyDiretoAba(tab.id);
+      const { aviso = null, cauda = null } = semRede ? {} : await betbyDiretoAba(tab.id, String(pagina.casaId ?? new URL(pagina.url).hostname));
       lidas.push(await ler(semRede ? { problema: [instavel(estavel).problema, AVISO_REDE_NAO_CHEGOU].filter(Boolean).join(" | ") } : { ...instavel(estavel), ...aviso ? { aviso } : {} }));
+      const lb = lidas.at(-1);
+      if (cauda?.length && Array.isArray(lb?.rede)) lb.rede.push({ operacao: "betby:apostas", corpo: { results: cauda } });
       clicou = true;
     }
     if (regra.lerAntes) {
@@ -2060,7 +2096,21 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
         faltaram = somarFaltaram(faltaram, resumo);
         return decidirDefinido({ alvo, resumo, paginas, ativas, faltaram });
       };
+      const chaveGuarda = String(pagina.casaId ?? new URL(pagina.url).hostname);
+      const { definidoGuarda } = await chrome.storage.local.get("definidoGuarda").catch(() => ({}));
+      const guarda = definidoGuarda?.[chaveGuarda] ?? null;
+      let daGuarda = 0;
+      let usouGuarda = false;
       while (!parar && (motivo = decidir()) === "seguir") {
+        const c = caudaDefinido(itensDefinido(primeira.rede), guarda, Date.now(), alvo);
+        if (c) {
+          if (c.cauda.length) primeira.rede.push({ operacao: "SportSportList", corpo: { data: { user: { sportBetList: c.cauda } } } });
+          daGuarda = c.cauda.length;
+          usouGuarda = true;
+          diretaDiag.push(`guarda:${daGuarda}`);
+          motivo = c.motivo;
+          break;
+        }
         if (direta) {
           await dormir(PAUSA_DIRETA_STAKE_MS + Math.random() * 1e3);
           const [r] = await chrome.scripting.executeScript({ target: alvoDe(tab.id), world: "MAIN", func: (k) => window.__ccEscuta?.proximaDefinido?.(k) ?? { erro: "sem-escuta" }, args: [paginas] }).catch((e) => [{ result: { erro: String(e?.message ?? e).slice(0, 80) } }]);
@@ -2114,6 +2164,20 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
         paginas++;
       }
       if (parar) motivo = "parado";
+      if (["chegou", "fim"].includes(motivo)) {
+        const vistos = /* @__PURE__ */ new Set();
+        const itens = itensDefinido(primeira.rede).filter((x) => {
+          const id = x?.bet?.id;
+          if (typeof id !== "string" || vistos.has(id)) return false;
+          vistos.add(id);
+          return true;
+        });
+        const valida = guarda && Number.isFinite(guarda.em) && Date.now() - guarda.em <= 24 * 60 * 60 * 1e3 && (guarda.itens?.length ?? 0) > itens.length;
+        const nova = !usouGuarda && paginas === 1 && valida ? null : guardaDefinido(itens, motivo, usouGuarda ? guarda.em : Date.now());
+        const { definidoGuarda: atual } = await chrome.storage.local.get("definidoGuarda").catch(() => ({}));
+        if (nova) await chrome.storage.local.set({ definidoGuarda: { ...atual ?? {}, [chaveGuarda]: nova } }).catch(() => {
+        });
+      }
       const atrasada = await tirarRede(tab.id, pagina.url);
       if (semFalha(atrasada)) primeira.rede.push(...atrasada);
       if (!ctx.soApostas && ["chegou", "fim", "limite"].includes(motivo)) await chrome.storage.local.set({ definidoBuscado: { alvo, em: Date.now(), v: 2 } }).catch(() => {
