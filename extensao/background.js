@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -307,7 +307,7 @@ async function provaQuadroCasas() {
     if (pn.erro) return { ok: false, texto: `A extensão não respondeu (${String(pn.erro).slice(0, 100)}): sem a lista das casas marcadas não testei.` };
     const paginas = vincularPaginas(limparDuplicadas(guardadas), pn.casas, sites);
     const ler = [...new Map(paginasParaPlanilhar(escolherPaginas(paginas, pn.casas).ler, pn.casas).map((p) => [p.url, p])).values()].slice(0, 6);
-    if (!ler.length) return { ok: false, texto: "Nenhuma página de apostas lembrada nas casas marcadas (Stake, Duel, Augebet, 1win)." };
+    if (!ler.length) return { ok: false, texto: faltaParaPlanilhar(paginas, pn.casas) };
     const resultados = [];
     const comPerm = [];
     for (const p of ler) {
@@ -2388,7 +2388,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     if (!semPainel && JSON.stringify(paginas) !== JSON.stringify(guardadas)) await chrome.storage.local.set({ paginas });
     if (soPlanilhar && semPainel) return { ok: false, erro: pn.erro || "A extensão não respondeu: sem as suas casas o planilhador não roda." };
     const escolha = soPlanilhar ? { ler: paginasParaPlanilhar(escolherPaginas(paginas, pn.casas).ler, pn.casas), pular: [] } : semPainel ? { ler: soCasa ? paginas.filter((p) => p.casaId === soCasa) : paginas, pular: opcoes.lerComErro ? [] : semResultado } : escolherPaginas(paginas, pn.casas, { soCasa, pularErro: opcoes.lerComErro ? [] : semResultado });
-    if (!escolha.ler.length) return { ok: false, erro: soPlanilhar ? "Nenhuma página de apostas lembrada nas casas marcadas (Stake, Duel, Augebet, 1win)." : soCasa ? "Esta casa não tem página lembrada." : "Nenhuma casa marcada para o Atualizar tudo." };
+    if (!escolha.ler.length) return { ok: false, erro: soPlanilhar ? faltaParaPlanilhar(paginas, pn.casas) : soCasa ? "Esta casa não tem página lembrada." : "Nenhuma casa marcada para o Atualizar tudo." };
     if (soPlanilhar) noPainel = true;
     const appTabId = noPainel ? null : appTabIdPedido ?? await abaDoApp(appUrl, !pelaJanela);
     appTabIdVez = appTabId;

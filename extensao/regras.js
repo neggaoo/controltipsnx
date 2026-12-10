@@ -280,14 +280,25 @@ const chaveUrl = (url) => {
     return url;
   }
 };
+const chaveLimpeza = (url) => {
+  try {
+    const u = new URL(url);
+    return u.hostname.toLowerCase().replace(/^www\./, "") + u.pathname.replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/)/i, "").replace(/\/+$/, "") + u.search;
+  } catch {
+    return String(url ?? "");
+  }
+};
 export function limparDuplicadas(paginas) {
-  const vistas = /* @__PURE__ */ new Set();
-  return paginas.filter((p) => {
-    const k = chaveUrl(p.url);
-    if (vistas.has(k)) return false;
-    vistas.add(k);
-    return true;
-  });
+  const porChave = /* @__PURE__ */ new Map();
+  const extras = [];
+  for (const p of paginas) {
+    const k = chaveLimpeza(p.url);
+    const ja = porChave.get(k);
+    if (!ja) porChave.set(k, p);
+    else if (!ja.casaId && p.casaId) porChave.set(k, p);
+    else if (ja.casaId && p.casaId && ja.casaId !== p.casaId) extras.push(p);
+  }
+  return [...porChave.values(), ...extras];
 }
 export function vincularPaginas(paginas, casas, sites = {}) {
   const valida = new Set(casas.map((c) => c.id));
@@ -508,7 +519,7 @@ export function respostasManuais(manuais, respostas = {}) {
 }
 export function tituloManuais(manuais) {
   const nomes = (manuais ?? []).map((m) => ({ banco: "Banco", phantom: "Phantom", p2p: "P2P" })[m.chave]).filter(Boolean);
-  if (!nomes.length) return "Banco, Phantom e P2P";
+  if (!nomes.length) return "Banco";
   return nomes.length === 1 ? nomes[0] : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
 }
 export function linhaManuais(manuais) {
@@ -802,11 +813,12 @@ export function prontidaoCasa({ casa, paginas = [], status = null }) {
       return "";
     }
   };
-  const temApostas = daCasa.some((p) => tipoDaPagina({ url: caminho(p.url) }) === "apostas");
+  const temApostas = daCasa.some((p) => tipoDaPagina({ url: caminho(p.url) }) === "apostas") && (!(leitor && LEITORES_PLANILHAR.has(leitor)) || paginasParaPlanilhar(daCasa.map((p) => ({ ...p, casaId: casa.id })), [{ ...casa, arquivada: false, leitor }]).length > 0);
   const precisaApostas = !leitor || LEITORES_PLANILHAR.has(leitor);
-  itens.push(faltam.length ? { chave: "paginas", ok: false, texto: `Falta lembrar a página: ${faltam.join(", ")} (abra-a logado e clique em "lembrar").` } : precisaApostas && !temApostas ? { chave: "paginas", ok: false, texto: "Falta lembrar a página das apostas (abertas e resolvidas): abra-a logado e clique em Adicionar esta página." } : { chave: "paginas", ok: true, texto: `Páginas lembradas: ${daCasa.length}.` });
-  const lidaOk = !!casa.ultimaLeituraEm && status?.ok !== false;
-  itens.push(lidaOk ? { chave: "lida", ok: true, texto: "Já leu e gravou na extensão (saldo, abertas e resolvidas), sem erro na última vez." } : status && status.ok === false ? { chave: "lida", ok: false, texto: `A última leitura deu erro: ${status.aviso || "veja o aviso"}.` } : { chave: "lida", ok: false, texto: 'Ainda não leu: clique em "Ler só esta casa" e confira a prévia na extensão (saldo, abertas e resolvidas) antes de Confirmar.' });
+  itens.push(faltam.length ? { chave: "paginas", ok: false, texto: `Falta lembrar a página: ${faltam.join(", ")} (abra-a logado e clique em "lembrar").` } : precisaApostas && !temApostas ? { chave: "paginas", ok: false, texto: `Falta lembrar a página Minhas apostas que o Planilhar lê${paginaDeApostas(daCasa[0]?.url) ? ` (${paginaDeApostas(daCasa[0]?.url)})` : ""}: abra-a logado e clique em Adicionar esta página.` } : { chave: "paginas", ok: true, texto: `Páginas lembradas: ${daCasa.length}.` });
+  const zerada = !!casa.ultimaLeituraEm && Number(casa.saldoAtual ?? 0) === 0 && !Number(casa.abertas ?? 0) && !Number(casa.emApostas ?? 0);
+  const lidaOk = !!casa.ultimaLeituraEm && status?.ok !== false && !zerada;
+  itens.push(lidaOk ? { chave: "lida", ok: true, texto: "Já leu e gravou na extensão (saldo, abertas e resolvidas), sem erro na última vez." } : zerada ? { chave: "lida", ok: false, texto: 'A última leitura veio zerada (saldo 0 e nenhuma aposta). Confira se estava logado na conta certa e clique em "Ler só esta casa".' } : status && status.ok === false ? { chave: "lida", ok: false, texto: `A última leitura deu erro: ${status.aviso || "veja o aviso"}.` } : { chave: "lida", ok: false, texto: 'Ainda não leu: clique em "Ler só esta casa" e confira a prévia na extensão (saldo, abertas e resolvidas) antes de Confirmar.' });
   itens.push(leitor && LEITORES_PLANILHAR.has(leitor) ? { chave: "planilhar", ok: true, texto: "Aparece no Planilhar e no Corrigir resultados." } : leitor ? { chave: "planilhar", ok: true, texto: "Esta casa não vai para o Planilhar (sem apostas esportivas)." } : { chave: "planilhar", ok: false, texto: "Planilhar e Corrigir resultados: só depois do leitor." });
   itens.push({ chave: "prostake", ok: true, texto: `No ProStake a casa tem que se chamar "${baseNome(casa.nome ?? "")}" (o nome daqui, sem o que está entre parênteses).` });
   return { pronta: itens.every((i) => i.ok), itens };
@@ -814,7 +826,7 @@ export function prontidaoCasa({ casa, paginas = [], status = null }) {
 export function paginasParaPlanilhar(paginas, casas) {
   const leitor = new Map((casas ?? []).filter((c) => !c.arquivada).map((c) => [c.id, c.leitor]));
   return (paginas ?? []).filter((p) => {
-    if (!p?.casaId || !LEITORES_PLANILHAR.has(leitor.get(p.casaId))) return false;
+    if (!p?.casaId || !leitor.has(p.casaId) || !(LEITORES_PLANILHAR.has(leitor.get(p.casaId)) || LEITORES_PLANILHAR.has(leitorDoSite(p.url)))) return false;
     let u;
     try {
       u = new URL(p.url);
@@ -826,6 +838,59 @@ export function paginasParaPlanilhar(paginas, casas) {
     return true;
   });
 }
+export function enderecoCurto(url) {
+  try {
+    const u = new URL(url);
+    return `${u.hostname.replace(/^www\./, "")}${decodeURIComponent(u.pathname).replace(/\/+$/, "")}${decodeURIComponent(u.search)}`;
+  } catch {
+    return String(url ?? "");
+  }
+}
+export function paginaDeApostas(url) {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)stake\./i.test(u.hostname)) return `${u.origin}/my-bets/sports`;
+    if (/(^|\.)duel\./i.test(u.hostname)) return `${u.origin}/sports?bt-path=/bets`;
+  } catch {
+  }
+  return null;
+}
+export function faltaParaPlanilhar(paginas, casas) {
+  const ativas = (casas ?? []).filter((c) => !c.arquivada);
+  if (!ativas.length) return "Nenhuma casa adicionada ainda: abra Minhas apostas da casa, logado, e toque em Adicionar casa.";
+  const ids = new Set((casas ?? []).map((c) => c.id));
+  const linhas = [];
+  for (const c of ativas) {
+    const daCasa = (paginas ?? []).filter((p) => p?.casaId === c.id);
+    if (!daCasa.length) {
+      if (c.incluirNoAtualizar) linhas.push(`${c.nome}: nenhuma página lembrada (abra Minhas apostas da casa, logado, e toque em Adicionar esta página)`);
+      continue;
+    }
+    const leitor = LEITORES_PLANILHAR.has(c.leitor) ? c.leitor : daCasa.map((p) => leitorDoSite(p.url)).find(Boolean);
+    if (!LEITORES_PLANILHAR.has(leitor)) continue;
+    if (!c.incluirNoAtualizar) {
+      linhas.push(`${c.nome}: está desligada (ligue a chave da casa na janela da extensão)`);
+      continue;
+    }
+    const certa = paginaDeApostas(daCasa[0].url);
+    linhas.push(`${c.nome}: falta a página Minhas apostas${certa ? ` (${certa})` : ""}; lembradas: ${daCasa.map((p) => enderecoCurto(p.url)).join(", ")}`);
+  }
+  const semCasa = (paginas ?? []).filter((p) => !p?.casaId || !ids.has(p.casaId));
+  if (semCasa.length) linhas.push(`Páginas sem casa (${[...new Set(semCasa.map((p) => hostDe(p.url) || p.url))].join(", ")}): vincule a página à casa em Páginas sem casa`);
+  return linhas.length ? `O Planilhar não achou página de apostas para ler. ${linhas.join(" · ")}.` : "Nenhuma das suas casas vai para o Planilhar (vão: Stake, Duel, 1win, Augebet, Jogai e OddsTurbo).";
+}
+const PARAMS_GUIA = ["bt-path", "tab", "aba", "modal"];
+const chaveGuia = (url) => {
+  try {
+    const u = new URL(url);
+    const caminho = decodeURIComponent(u.pathname).toLowerCase().replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/)/, "").replace(/\/+$/, "");
+    const q = PARAMS_GUIA.filter((k) => u.searchParams.has(k)).map((k) => `${k}=${String(u.searchParams.get(k)).toLowerCase()}`).join("&");
+    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${caminho}${q ? `?${q}` : ""}`;
+  } catch {
+    return String(url ?? "");
+  }
+};
+export const mesmaGuia = (a, b) => chaveGuia(a) === chaveGuia(b);
 const PASSO_DINHEIRO = /dep[oó]sit|retirad|withdraw|saque|transa[cç]|b[oô]nus/i;
 export const passosSoApostas = (passos) => (passos ?? []).filter((p) => !p.soAmostra && !PASSO_DINHEIRO.test(p.aba ?? p.abrir ?? ""));
 export const REAPROVEITAR_MS = 10 * 6e4;

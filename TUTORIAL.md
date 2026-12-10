@@ -59,6 +59,23 @@ Dicas:
 
 Casas que a Banca já lê por completo: Stake, Duel, 1win, Roobet, Auge.bet, OddsTurbo, as casas da plataforma Betby e a P2P (p2p.me). Nas outras, no fim do Atualizar você toca no valor certo do saldo.
 
+### Endereço de cada página, casa por casa
+
+Abra cada endereço **logado** e toque em **Adicionar esta página** (a primeira página da casa, use **Adicionar casa**). Se o seu site da casa tem outro endereço (outro domínio ou idioma), troque só o começo.
+
+| Casa | Moeda | Páginas para adicionar |
+|---|---|---|
+| Stake | US$ | Minhas apostas: `https://stake.com/pt/my-bets/sports` · Transações: `https://stake.com/pt/transactions/deposits` (a Banca abre "Retiradas" sozinha) |
+| Duel | US$ | My Bets: `https://duel.com/sports?bt-path=/bets` · `https://duel.com/transactions/bets-sports` · `https://duel.com/transactions/deposits` · `https://duel.com/transactions/withdrawals` |
+| Auge.bet | R$ | Minhas apostas: `https://auge.bet/sportsbook/bets` · e a página **Transações** do menu da conta |
+| Jogai | R$ | Minhas apostas: `https://jogai.bet/sportsbook/bets` · e a página **Transações** do menu da conta |
+| OddsTurbo | R$ | Minhas apostas: `https://oddsturbo.com/minhas-apostas` (só essa) |
+| 1win | US$ (USDC) | A página **Histórico de apostas** (o endereço termina em `bets-history`; o domínio da 1win muda, use o que abre para você). O histórico de transações a Banca abre sozinha. |
+| Roobet | US$ | Uma página só: abra a janela **History** (menu da conta) e adicione a página com ela aberta. A Banca troca as abas sozinha. |
+| P2P (p2p.me) | US$ | A página do saldo e a das ordens (`https://p2p.me/transactions`). |
+
+O **Planilhar** lê a página de apostas: na Stake é a `my-bets`, na Duel é a My Bets (`bt-path=/bets`). Sem ela a casa fica fora do Planilhar e o aviso diz o que falta.
+
 ---
 
 ## 5. Ligar a planilha (ProStake)
@@ -68,6 +85,8 @@ Casas que a Banca já lê por completo: Stake, Duel, 1win, Roobet, Auge.bet, Odd
 3. Toque em **Ler minhas planilhas do ProStake** e espere (até 45 segundos).
 4. Marque **quais planilhas conferir** e **em quais planilhar**. Salva sozinho: aparece "Salvo. Vale no próximo Atualizar."
 5. Em **Em qual planilha entra cada casa**, escolha a planilha de cada casa.
+
+**Casa em dólar precisa de planilha em dólar.** Stake, Duel, 1win, Roobet e P2P são em US$: crie no ProStake uma planilha em **US$** para elas. OddsTurbo, Auge.bet e Jogai são em R$: planilha em **R$**. A Banca só planilha uma casa numa planilha da mesma moeda; sem planilha da moeda certa marcada para planilhar, as apostas dessa casa não entram.
 
 Usa outra planilha (não o ProStake)? Abra a página dela, logado, e em **Configurações → Planilhas** toque em **Adicionar outro planilhador**. Aí você informa o lucro do mês e a Banca confere só esse número (Planilhar e Corrigir só funcionam no ProStake).
 
@@ -102,7 +121,9 @@ De vez em quando: **Configurações → Meus dados → Baixar cópia**. Guarde o
 | A casa fica com erro ou sem saldo no Atualizar | Entre de novo na casa (a sessão expirou) e toque em **Atualizar** outra vez. Se o saldo não aparece nas páginas lembradas, adicione a página da carteira. |
 | "Páginas sem casa" | Você adicionou uma página antes de salvar a casa. Na janela da Banca, em **Páginas sem casa**, vincule a página à casa certa. |
 | A lista de planilhas vem vazia | Entre no ProStake **neste mesmo Chrome** e toque em **Ler minhas planilhas do ProStake** de novo. |
-| Planilhar não mostra nada | Confira em **Configurações → Planilhas** se há planilha marcada **para planilhar** e se cada casa tem planilha escolhida. Rode o **Atualizar** antes. |
+| Planilhar não mostra nada | Confira em **Configurações → Planilhas** se há planilha marcada **para planilhar**, **na moeda da casa** (US$ para Stake, Duel, 1win, Roobet), e se cada casa tem planilha escolhida. Rode o **Atualizar** antes. |
+| "O Planilhar não achou página de apostas para ler" | O aviso diz, casa por casa, o que falta. Adicione a página de apostas da tabela "Endereço de cada página" (logado). |
+| A casa leu saldo 0 e nenhuma aposta | Fica "Falta configurar": confira se estava logado na conta certa e toque em **Ler só esta casa**. |
 | O dinheiro não bate na primeira vez | Confira o saldo do banco e a banca base (toque em **Trocar**). |
 | A lista ficou no painel lateral, mas ele não abriu | Clique com o botão direito no ícone da Banca → **Abrir painel lateral**. |
 | Atualizei a versão e sumiu tudo | Nunca remova a extensão para atualizar. Restaure a cópia em **Configurações → Meus dados**. |
