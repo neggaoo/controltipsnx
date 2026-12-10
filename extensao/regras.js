@@ -1330,6 +1330,7 @@ export function totaisPorCasaPlan(itens, marcas) {
   }
   return [...m.values()].sort((a, b) => b.total - a.total || a.casa.localeCompare(b.casa, "pt-BR"));
 }
+export const textoPerguntasPlan = (n) => n === 1 ? "1 pergunta sem resposta (não entra no Gravar)" : `${n} perguntas sem resposta (não entram no Gravar)`;
 export const PLAN_PASSO = 30;
 export function janelaPlan(total, limite) {
   const mostrar = Math.max(0, Math.min(total, Number.isFinite(limite) ? limite : PLAN_PASSO));
