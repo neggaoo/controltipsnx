@@ -7513,7 +7513,7 @@ var REGRAS_SUMIDA = { stake: { prefixos: ["stake:aposta:"], mesma: (x, m) => {
   const a = ticketDe(x);
   const b = ticketDe(m);
   return a && b ? a === b : mesmaDuel(x, m);
-} }, oddsturbo: { prefixos: ["oddsturbo:"], mesma: (x, m) => mesmaOddsturbo(x.idExterno, m.idExterno) }, jogai: { prefixos: ["jogai:bet:"], mesma: (x, m) => x.idExterno === m.idExterno }, augebet: { prefixos: ["augebet:bet:"], mesma: (x, m) => x.idExterno === m.idExterno } };
+} }, oddsturbo: { prefixos: ["oddsturbo:"], mesma: (x, m) => mesmaOddsturbo(x.idExterno, m.idExterno) }, jogai: { prefixos: ["jogai:bet:"], mesma: (x, m) => x.idExterno === m.idExterno }, velvetspin: { prefixos: ["velvetspin:bet:"], mesma: (x, m) => x.idExterno === m.idExterno }, augebet: { prefixos: ["augebet:bet:"], mesma: (x, m) => x.idExterno === m.idExterno } };
 function mesmaOddsturbo(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
@@ -8951,7 +8951,7 @@ function corrigirResultados(jaNaPlanilha) {
   }
   return { corrigir, duvidas };
 }
-var LEITOR_PLANILHAR = { stake: "stake", duel: "betby", augebet: "betby", jogai: "betby", "1win": "1win", oddsturbo: "oddsturbo" };
+var LEITOR_PLANILHAR = { stake: "stake", duel: "betby", augebet: "betby", jogai: "betby", "1win": "1win", oddsturbo: "oddsturbo", velvetspin: "stake" };
 function trocarInicioEstimado(entradas, guardadas, op = {}) {
   return entradas.map((e) => e.planilhar?.inicioEstimado ? { ...e, planilhar: { ...e.planilhar, inicio: guardadas.get(e.id) ?? (op.manterLeitura ? e.planilhar.inicio : null) } } : e);
 }
@@ -9322,7 +9322,7 @@ var PEDIDO_PLANILHADOR = external_exports.object({ casas: external_exports.array
 var PROSTAKE_VALIDADE_MS = 30 * 6e4;
 var leitorDasEntradas = (es) => {
   const ls = [...new Set(es.map((e) => String(e.id).split(":")[0]))];
-  return ls.length === 1 && ["stake", "duel", "augebet", "jogai", "1win", "oddsturbo"].includes(ls[0]) ? ls[0] : null;
+  return ls.length === 1 && ["stake", "duel", "augebet", "jogai", "1win", "oddsturbo", "velvetspin"].includes(ls[0]) ? ls[0] : null;
 };
 async function previaDoPlanilhador(db, pedidoBruto, desdePadrao2 = PLANILHADOR_DESDE, agora = /* @__PURE__ */ new Date()) {
   const avisos = [];

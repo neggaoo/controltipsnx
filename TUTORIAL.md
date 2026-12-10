@@ -57,7 +57,7 @@ Dicas:
 - Para ver o que já está lembrado: na janela da Banca, toque na casa → **Páginas desta casa**.
 - Repita os passos 3 e 4 para cada casa que você usa.
 
-Casas que a Banca já lê por completo: Stake, Duel, 1win, Roobet, Auge.bet, OddsTurbo, as casas da plataforma Betby e a P2P (p2p.me). Nas outras, no fim do Atualizar você toca no valor certo do saldo.
+Casas que a Banca já lê por completo: Stake, Duel, 1win, Roobet, Auge.bet, OddsTurbo, Velvetspin (saldo e Minhas apostas; depósitos e saques ainda à mão), as casas da plataforma Betby e a P2P (p2p.me). Nas outras, no fim do Atualizar você toca no valor certo do saldo.
 
 ### Endereço de cada página, casa por casa
 
@@ -70,6 +70,7 @@ Abra cada endereço **logado** e toque em **Adicionar esta página** (a primeira
 | Auge.bet | R$ | Minhas apostas: `https://auge.bet/sportsbook/bets` · e a página **Transações** do menu da conta |
 | Jogai | R$ | Minhas apostas: `https://jogai.bet/sportsbook/bets` · e a página **Transações** do menu da conta |
 | OddsTurbo | R$ | Minhas apostas: `https://oddsturbo.com/minhas-apostas` (só essa) |
+| Velvetspin | R$ | Abra **Minhas apostas** no menu de Esportes e adicione a página com ela aberta (a Banca toca em "Carregar mais" sozinha). Depósitos e saques: lance à mão por enquanto. |
 | 1win | US$ (USDC) | A página **Histórico de apostas** (o endereço termina em `bets-history`; o domínio da 1win muda, use o que abre para você). O histórico de transações a Banca abre sozinha. |
 | Roobet | US$ | Uma página só: abra a janela **History** (menu da conta) e adicione a página com ela aberta. A Banca troca as abas sozinha. |
 | P2P (p2p.me) | US$ | A página do saldo e a das ordens (`https://p2p.me/transactions`). |
@@ -86,7 +87,7 @@ O **Planilhar** lê a página de apostas: na Stake é a `my-bets`, na Duel é a 
 4. Marque **quais planilhas conferir** e **em quais planilhar**. Salva sozinho: aparece "Salvo. Vale no próximo Atualizar."
 5. Em **Em qual planilha entra cada casa**, escolha a planilha de cada casa.
 
-**Casa em dólar precisa de planilha em dólar.** Stake, Duel, 1win, Roobet e P2P são em US$: crie no ProStake uma planilha em **US$** para elas. OddsTurbo, Auge.bet e Jogai são em R$: planilha em **R$**. A Banca só planilha uma casa numa planilha da mesma moeda; sem planilha da moeda certa marcada para planilhar, as apostas dessa casa não entram.
+**Casa em dólar precisa de planilha em dólar.** Stake, Duel, 1win, Roobet e P2P são em US$: crie no ProStake uma planilha em **US$** para elas. OddsTurbo, Velvetspin, Auge.bet e Jogai são em R$: planilha em **R$**. A Banca só planilha uma casa numa planilha da mesma moeda; sem planilha da moeda certa marcada para planilhar, as apostas dessa casa não entram.
 
 Usa outra planilha (não o ProStake)? Abra a página dela, logado, e em **Configurações → Planilhas** toque em **Adicionar outro planilhador**. Aí você informa o lucro do mês e a Banca confere só esse número (Planilhar e Corrigir só funcionam no ProStake).
 

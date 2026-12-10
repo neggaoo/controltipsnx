@@ -1699,6 +1699,32 @@ function clicarMostrarMais() {
   }
   return false;
 }
+function tamanhoDoTexto() {
+  return (document.body?.innerText ?? "").length;
+}
+function clicarCarregarMaisTexto(proibidoFonte) {
+  const ROTULO = /^(Carregar mais|Carregar mais apostas|Mostrar mais|Ver mais apostas|Load more|Show more)$/i;
+  const proibido = new RegExp(proibidoFonte, "i");
+  const visivel = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const texto = (el) => (el.innerText ?? "").trim();
+  for (const el of document.querySelectorAll("button, [role=button], a")) {
+    const t = texto(el);
+    if (!ROTULO.test(t) || proibido.test(t) || !visivel(el) || el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+    if (el.matches("button[type=submit], input[type=submit]")) continue;
+    if ([...el.querySelectorAll("button, [role=button], a")].some((f) => ROTULO.test(texto(f)) && visivel(f))) continue;
+    if (el.matches("a[href]")) {
+      try {
+        const u = new URL(el.href, location.href);
+        if (u.origin !== location.origin || u.pathname !== location.pathname || u.search !== location.search) continue;
+      } catch {
+        continue;
+      }
+    }
+    el.click();
+    return true;
+  }
+  return false;
+}
 async function escolher100Duel(tabId, pronto) {
   const ver = () => rodarNaAba(tabId, seletorLinhasDuel, ["ver"]).catch(() => null);
   if (await ver() === "100") return null;
@@ -2027,7 +2053,30 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
       clicou = true;
     }
     if (regra.lerAntes) {
-      const base = instavel(estavel);
+      let maisDiag = null;
+      if (regra.carregarMais && !parar) {
+        maisDiag = { cliques: 0, fim: "max" };
+        for (let k = 0; k < regra.carregarMais && !parar; k++) {
+          const antes = await rodarNaAba(tab.id, tamanhoDoTexto).catch(() => 0) ?? 0;
+          await antesDeClicar();
+          if (!await rodarNaAba(tab.id, clicarCarregarMaisTexto, [PROIBIDO.source]).catch(() => false)) {
+            maisDiag.fim = "sem-botao";
+            break;
+          }
+          maisDiag.cliques++;
+          let cresceu = false;
+          for (const fim = Date.now() + 8e3; !cresceu && Date.now() < fim; ) {
+            await dormir(400);
+            cresceu = (await rodarNaAba(tab.id, tamanhoDoTexto).catch(() => 0) ?? 0) > antes;
+          }
+          if (!cresceu) {
+            maisDiag.fim = "nao-cresceu";
+            break;
+          }
+        }
+        if (maisDiag.cliques) await esperarPronto(tab.id, null);
+      }
+      const base = { ...instavel(estavel), ...maisDiag ? { carregarMais: maisDiag } : {} };
       lidas.push(await ler(semRede ? { problema: [base.problema, AVISO_REDE_NAO_CHEGOU].filter(Boolean).join(" | ") } : base));
       clicou = true;
     }

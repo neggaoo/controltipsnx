@@ -287,11 +287,11 @@ function lerMultipla(L, i, op) {
   const titulo = L[i];
   let k = i + 1;
   const resultado = STATUS.find(([re]) => re.test(L[k] ?? ""))?.[1];
-  let odd;
+  let odd2;
   if (resultado) k++;
   else {
     if (!RE_ODD_SO.test(L[k] ?? "")) throw fora6(`odd total${trecho(L[k])}`);
-    odd = Number(L[k].replace(",", "."));
+    odd2 = Number(L[k].replace(",", "."));
     k++;
   }
   const fim = resultado ? "Probabilidades" : "Aposta";
@@ -311,7 +311,7 @@ function lerMultipla(L, i, op) {
     if (L[k] !== "Probabilidades") throw fora6("sem odd");
     const os = oddsDe(L[k + 1]);
     if (os.length !== 1) throw fora6(`duas odds${trecho(L[k + 1])}`);
-    odd = os[0];
+    odd2 = os[0];
     k += 2;
   }
   if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw fora6(`Aposta/Pagamento${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}`);
@@ -320,11 +320,11 @@ function lerMultipla(L, i, op) {
   const pagamento = valorStake(L[k + 3], "pagamento");
   k += 4;
   if (!(valor > 0)) throw fora6("valor zero");
-  if ((!resultado || resultado === "GREEN") && Math.abs(valor * odd - pagamento) > valor * 5e-3 + 0.01) throw fora6(`pagamento ${pagamento} não bate com ${valor} × ${odd}`);
+  if ((!resultado || resultado === "GREEN") && Math.abs(valor * odd2 - pagamento) > valor * 5e-3 + 0.01) throw fora6(`pagamento ${pagamento} não bate com ${valor} × ${odd2}`);
   if (resultado === "RED" && pagamento > 0) throw fora6("perdida com pagamento");
   if (resultado === "GREEN" && !(pagamento > 0)) throw fora6("ganha sem pagamento");
   if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR2.test(L[k + 1] ?? "") ? 2 : 1;
-  return { k, bruta: { chave: `stake:aposta:multipla:${fnv([titulo, odd, valorTxt].join("|"))}`, descricao: eventos.length ? `${titulo} — ${eventos[0]}` : titulo, odd, valor: centavos(valor), moeda: "USD", data: data ?? op.agora.toISOString(), situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} } };
+  return { k, bruta: { chave: `stake:aposta:multipla:${fnv([titulo, odd2, valorTxt].join("|"))}`, descricao: eventos.length ? `${titulo} — ${eventos[0]}` : titulo, odd: odd2, valor: centavos(valor), moeda: "USD", data: data ?? op.agora.toISOString(), situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} } };
 }
 function lerAba(L, inicio, op) {
   const brutas = [];
@@ -342,14 +342,14 @@ function lerAba(L, inicio, op) {
     const mercado = L[i + 1] ?? "";
     let k = i + 2;
     let resultado;
-    let odd;
+    let odd2;
     let odds = [];
     const st = STATUS.find(([re]) => re.test(L[k] ?? ""));
     if (st) resultado = st[1];
     else if (RE_ODD.test(L[k] ?? "")) {
       odds = oddsDe(L[k]);
       if (odds.length === 1 && RE_ODD_SO.test(L[k + 1] ?? "")) odds.push(oddDe(L[++k]));
-      odd = odds[0];
+      odd2 = odds[0];
     } else throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (status ou odd)${trecho(L[k])}. Use a aba "Esportes".`);
     k++;
     const contador = RE_MINUTOS.exec(L[k] ?? "");
@@ -377,7 +377,7 @@ function lerAba(L, inicio, op) {
     if (resultado) {
       if (L[k] !== "Probabilidades") throw new FalhaLeitura("nao_reconhecido", `Aposta encerrada da Stake sem odd${trecho(L[k])}.`);
       odds = oddsDe(L[k + 1]);
-      odd = odds[0];
+      odd2 = odds[0];
       k += 2;
     }
     if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (Aposta/Pagamento)${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}.`);
@@ -389,7 +389,7 @@ function lerAba(L, inicio, op) {
       const tol = valor * 5e-3 + 0.01;
       const certa = resultado === "RED" || resultado === "CASHOUT" ? [] : odds.filter((o) => Math.abs(valor * o - pagamento) <= tol);
       if (certa.length !== 1) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake com duas odds e nenhuma bate com o pagamento: "${odds.join(" / ")}".`);
-      odd = certa[0];
+      odd2 = certa[0];
     }
     if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR2.test(L[k + 1] ?? "") ? 2 : 1;
     let data;
@@ -404,7 +404,7 @@ function lerAba(L, inicio, op) {
     if (!(valor > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake com valor zero.");
     if (resultado === "RED" && pagamento > 0) throw new FalhaLeitura("nao_reconhecido", "Aposta perdida da Stake com pagamento (meia derrota?): ainda não suportado.");
     if (resultado === "GREEN" && !(pagamento > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta ganha da Stake sem pagamento.");
-    brutas.push({ chave: `stake:aposta:${aoVivo ? "aovivo" : data}:${fnv([...times, mercado, selecao, odd, valorTxt].join("|"))}`, descricao: `${times.join(" x ")} — ${mercado}: ${selecao}`, odd, valor: centavos(valor), moeda: "USD", data, situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} });
+    brutas.push({ chave: `stake:aposta:${aoVivo ? "aovivo" : data}:${fnv([...times, mercado, selecao, odd2, valorTxt].join("|"))}`, descricao: `${times.join(" x ")} — ${mercado}: ${selecao}`, odd: odd2, valor: centavos(valor), moeda: "USD", data, situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} });
     i = k;
   }
   return brutas;
@@ -528,7 +528,7 @@ var CASAS_LUMOS = [{ leitor: "augebet", nome: "Augebet", dominio: "auge.bet" }, 
 var reDominio = (d) => new RegExp(`(^|\\.)${d.replace(/[.]/g, "\\.")}$`, "i");
 var casaLumos = (host) => CASAS_LUMOS.find((c) => reDominio(c.dominio).test(host)) ?? null;
 var ehSiteLumos = (host) => casaLumos(host) !== null;
-var SITES_COM_LEITOR = [{ leitor: "stake", site: /(^|\.)stake\./i }, { leitor: "duel", site: /(^|\.)duel\.[a-z]+$/i }, { leitor: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i }, { leitor: "roobet", site: /(^|\.)roobet\.[a-z]+$/i }, ...CASAS_LUMOS.map((c) => ({ leitor: c.leitor, site: reDominio(c.dominio) })), { leitor: "p2p", site: /(^|\.)p2p\.me$/i }, { leitor: "oddsturbo", site: /(^|\.)oddsturbo\.com$/i }];
+var SITES_COM_LEITOR = [{ leitor: "stake", site: /(^|\.)stake\./i }, { leitor: "duel", site: /(^|\.)duel\.[a-z]+$/i }, { leitor: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i }, { leitor: "roobet", site: /(^|\.)roobet\.[a-z]+$/i }, ...CASAS_LUMOS.map((c) => ({ leitor: c.leitor, site: reDominio(c.dominio) })), { leitor: "p2p", site: /(^|\.)p2p\.me$/i }, { leitor: "oddsturbo", site: /(^|\.)oddsturbo\.com$/i }, { leitor: "velvetspin", site: /(^|\.)velvetspin\.[a-z]+$/i }];
 var temLeitorDoSite = (host) => SITES_COM_LEITOR.some((x) => x.site.test(host.replace(/^www\./i, "")) || x.site.test(host));
 var NUM_BR = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})$/;
 function leitorLumos(casa, rodape) {
@@ -1003,7 +1003,7 @@ var RE_VALOR_RETORNO = new RegExp(String.raw`Retornos?(?:\s+(?:Potencia(?:is|l)|
 var RE_VALOR_OBTIDO = new RegExp(String.raw`Retorno\s+Obtido\s*R\$\s?${NUM2}`, "i");
 var RE_TIME_PLACAR = /^(.+?)\s+(\d{1,3})$/;
 var numero = (t) => Number(t.replace(",", "."));
-var mesmaOdd = (t, odd) => odd != null && Math.abs(numero(t) - odd) < 1e-9;
+var mesmaOdd = (t, odd2) => odd2 != null && Math.abs(numero(t) - odd2) < 1e-9;
 var oddMostrada = (retorno, valor) => valor > 0 && retorno > 0 ? Number((retorno / valor).toFixed(2)) : null;
 var MARCA_DETALHES = "===== detalhes das resolvidas (abertos pela extensão) =====";
 var RE_TX = /^\d{1,2}:\d{2}\s*·\s*(Aposta|Prêmio do bilhete|Devolução do bilhete|Correção do bilhete)\s+([A-Z0-9]{6,12})\b/;
@@ -1078,7 +1078,7 @@ function cartoesCompletos(cheias, fusoMinutos) {
     const ma = RE_VALOR_APOSTA.exec(fim);
     const mr = RE_VALOR_RETORNO.exec(fim);
     const mo = /Odd\s*(\d+(?:[.,]\d+)?)/i.exec(fim);
-    const odd = mo ? numero(mo[1]) : null;
+    const odd2 = mo ? numero(mo[1]) : null;
     let antes = iAposta >= 0 ? corpo.slice(0, iAposta) : corpo;
     const nomeTime = (l) => !!l && !l.includes("·") && !RE_PLACAR_SO.test(l) && !RE_DATA_JOGO.test(l) && new RegExp("\\p{L}", "u").test(l);
     for (let n = 1; n + 2 < antes.length; n++) {
@@ -1099,7 +1099,7 @@ function cartoesCompletos(cheias, fusoMinutos) {
       const p = new RegExp("^(.*\\p{L}.*?)\\s+\\d{1,3}\\s*[-x:]\\s*\\d{1,3}\\s+(.*\\p{L}.*)$", "u").exec(l);
       return p && !l.includes("·") ? `${p[1]} x ${p[2]}` : l;
     });
-    const meio = antes.filter((l) => !(RE_ODD_SO2.test(l) && mesmaOdd(l, odd)));
+    const meio = antes.filter((l) => !(RE_ODD_SO2.test(l) && mesmaOdd(l, odd2)));
     const iData = meio.findIndex((l) => RE_DATA_JOGO.test(l));
     let iJogo = meio.findIndex((l) => /\sx\s/i.test(l));
     const timePlacar = (n) => n > 0 && n < meio.length && n !== iData && !meio[n].includes("·") && RE_TIME_PLACAR.test(meio[n]);
@@ -1108,7 +1108,7 @@ function cartoesCompletos(cheias, fusoMinutos) {
     if (emDuas > 0) iJogo = emDuas;
     const iTipo = meio.findIndex((l, n) => n > 0 && n !== iData && n !== iJogo && !(emDuas > 0 && n === emDuas + 1) && l.includes("·"));
     const mob = RE_VALOR_OBTIDO.exec(fim);
-    const retornoPossivel = mr && brl(mr) > 0 ? brl(mr) : resultado === "GREEN" && mob && brl(mob) > 0 ? brl(mob) : ma && odd ? centavos(brl(ma) * odd) : null;
+    const retornoPossivel = mr && brl(mr) > 0 ? brl(mr) : resultado === "GREEN" && mob && brl(mob) > 0 ? brl(mob) : ma && odd2 ? centavos(brl(ma) * odd2) : null;
     if (iAposta < 0 || !ma || retornoPossivel == null || iData <= 0 || iJogo <= 0 || iTipo <= 0) {
       incompletos++;
       continue;
@@ -1116,8 +1116,8 @@ function cartoesCompletos(cheias, fusoMinutos) {
     let selecao = meio[0];
     const dupla = /^(.+?)\s{2,}(\d+(?:[.,]\d+)?)$/.exec(selecao);
     const colada = /^(.*\d.*?)\s+(\d+(?:[.,]\d+)?)$/.exec(selecao);
-    if (dupla && (odd == null || mesmaOdd(dupla[2], odd))) selecao = dupla[1];
-    else if (colada && mesmaOdd(colada[2], odd)) selecao = colada[1];
+    if (dupla && (odd2 == null || mesmaOdd(dupla[2], odd2))) selecao = dupla[1];
+    else if (colada && mesmaOdd(colada[2], odd2)) selecao = colada[1];
     else if (mo && /^\d+\.\d{2,3}$/.test(mo[1]) && selecao.endsWith(mo[1]) && /\S/.test(selecao.slice(0, -mo[1].length))) selecao = selecao.slice(0, -mo[1].length);
     selecao = selecao.trim();
     const [tipo, ...resto] = meio[iTipo].split("·").map((x) => x.trim());
@@ -1142,7 +1142,7 @@ function cartoesCompletos(cheias, fusoMinutos) {
     if (cartoes.some((c) => c.codigo === mc[1])) continue;
     const obtido = !resultado ? void 0 : mob ? brl(mob) : resultado === "GREEN" ? retornoPossivel : resultado === "RED" ? 0 : brl(ma);
     linhas.push(ini);
-    cartoes.push({ codigo: mc[1], selecao, tipo, liga: resto.join(" · ") || null, times: [times[0], times[1]], inicio, feitaEm, valor: brl(ma), odd, retorno: retornoPossivel, ...resultado && obtido != null ? { resultado, obtido } : {} });
+    cartoes.push({ codigo: mc[1], selecao, tipo, liga: resto.join(" · ") || null, times: [times[0], times[1]], inicio, feitaEm, valor: brl(ma), odd: odd2, retorno: retornoPossivel, ...resultado && obtido != null ? { resultado, obtido } : {} });
   }
   return { cartoes, incompletos, cabecas, linhas };
 }
@@ -1237,9 +1237,9 @@ var oddsturbo = { id: "oddsturbo", nome: "OddsTurbo", detectar(linhas, dica = {}
   const chavesCompletas = new Set(cartoes.map((c) => chave(c.selecao, c.valor, c.retorno)));
   const completas = cartoes.map((c, k) => {
     const tipo = tipoCurto(c.tipo) ?? c.tipo;
-    const odd = c.odd ?? oddMostrada(c.retorno, c.valor);
+    const odd2 = c.odd ?? oddMostrada(c.retorno, c.valor);
     const jogo = c.times.join(" x ");
-    return { idExterno: `oddsturbo:${c.codigo}:${chave(c.selecao, c.valor, c.retorno)}`, idAntigo: idsAntigos[k], descricao: descricaoCurta(`${jogo} — ${tipo}: ${c.selecao}`), odd, valor: c.valor, moeda: "BRL", data: c.feitaEm, dataDaAposta: true, ...c.resultado ? { situacao: "ENCERRADA", resultado: c.resultado, retorno: c.obtido ?? 0 } : { situacao: "ABERTA" }, planilhar: { jogo, times: c.times, mercado: tipo, selecao: c.selecao, odd, inicio: c.inicio, esporte: esporteDoTexto(c.tipo, c.liga, jogo) ?? "Futebol", multipla: false } };
+    return { idExterno: `oddsturbo:${c.codigo}:${chave(c.selecao, c.valor, c.retorno)}`, idAntigo: idsAntigos[k], descricao: descricaoCurta(`${jogo} — ${tipo}: ${c.selecao}`), odd: odd2, valor: c.valor, moeda: "BRL", data: c.feitaEm, dataDaAposta: true, ...c.resultado ? { situacao: "ENCERRADA", resultado: c.resultado, retorno: c.obtido ?? 0 } : { situacao: "ABERTA" }, planilhar: { jogo, times: c.times, mercado: tipo, selecao: c.selecao, odd: odd2, inicio: c.inicio, esporte: esporteDoTexto(c.tipo, c.liga, jogo) ?? "Futebol", multipla: false } };
   });
   const idsRes = comOrdem(resolvidas.map((r) => `oddsturbo:resolvida:${fnv(r.selecao)}:${r.valor.toFixed(2)}`));
   const completasRes = /* @__PURE__ */ new Map();
@@ -1258,7 +1258,133 @@ var oddsturbo = { id: "oddsturbo", nome: "OddsTurbo", detectar(linhas, dica = {}
   const abertasCompletas = abertasDaAba(dica.aba, cheias, lidos, linhasLidos, completas, brutas, chave);
   return { leitor: "oddsturbo", nomeCasa: "OddsTurbo", saldo, transacoes: [], apostas: [...completas, ...apostas, ...encerradas], descartadas: 0, avisos, ...bilhetes.length ? { bilhetes } : {}, ...abertasCompletas ? { abertasCompletas } : {} };
 } };
-var LEITORES = [stake, duel, duelAbertas, umWin, roobet, augebet, jogai, p2p, oddsturbo];
+var NUM3 = String.raw`(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})`;
+var RE_REAIS = new RegExp(String.raw`^R\$\s?${NUM3}$`);
+var RE_TIPO3 = /^(Simples|Múltipla|Multipla|Dupla|Tripla|Qu[aá]drupla|Sistema|Combinada|Criar Aposta)\b/i;
+var RE_FEITA3 = /^(\d{2})\/(\d{2})\s*·\s*(\d{1,2}):(\d{2})$/;
+var RE_ID2 = /^ID\s+(\S.{0,60})$/;
+var RE_ODD2 = /^(\d{1,4}),(\d{2,3})$/;
+var RE_INICIO = /^·\s*(\d{2})\/(\d{2})\s*·\s*(\d{1,2}):(\d{2})$/;
+var RE_PLACAR = /^\d{1,3}\s*[:x-]\s*\d{1,3}$/i;
+var RE_JOGO = /\s+vs\.?\s+/i;
+var RE_RETORNO2 = /^Retorno(\s+(potencial|obtido|pago))?$/i;
+var RE_TRANSACOES = /^(Transações|Histórico de transações|Extrato|Depósitos e saques)$/i;
+var SITUACAO2 = { aberta: "ABERTA", "em aberto": "ABERTA", ganha: "GREEN", ganhou: "GREEN", vencida: "GREEN", perdida: "RED", perdeu: "RED", cashout: "CASHOUT", "cash out": "CASHOUT", devolvida: "VOID", anulada: "VOID", reembolsada: "VOID", cancelada: "VOID" };
+var reais2 = (m) => centavos(Number(`${m[1].replace(/\./g, "")}.${m[2]}`));
+var odd = (m) => Number(`${m[1]}.${m[2]}`);
+var descricaoCurta2 = (s) => s.length <= 300 ? s : `${s.slice(0, 299).trimEnd()}…`;
+function anoDe(mes, agora, fusoMinutos) {
+  const local = new Date(agora.getTime() + fusoMinutos * 6e4);
+  const ano = local.getUTCFullYear();
+  const mesAgora = local.getUTCMonth() + 1;
+  return mes > mesAgora + 1 ? ano - 1 : mes < mesAgora - 10 ? ano + 1 : ano;
+}
+var RE_MERCADO_VENCEDOR = /^(vencedor|resultado|1\s*x\s*2|moneyline|match winner)/i;
+function selecoesDe(miolo, anoFeita, mesFeita, fusoMinutos) {
+  const out = [];
+  let ini = 0;
+  for (let j = 1; j < miolo.length; j++) {
+    const mo = RE_ODD2.exec(miolo[j]);
+    if (!mo || j - ini < 1) continue;
+    const mercado = miolo[j + 1];
+    const jogo = miolo[j + 2];
+    if (!mercado || !jogo || !RE_JOGO.test(jogo)) continue;
+    const ts = jogo.split(RE_JOGO).map((x) => x.trim());
+    if (ts.length !== 2 || !ts[0] || !ts[1]) return null;
+    const times = [ts[0], ts[1]];
+    let selecao = miolo.slice(ini, j).join(" ").trim();
+    if (RE_MERCADO_VENCEDOR.test(mercado)) {
+      if (selecao === "1") selecao = times[0];
+      else if (selecao === "2") selecao = times[1];
+      else if (/^x$/i.test(selecao)) selecao = "Empate";
+    }
+    let fim = j + 3;
+    let inicio = null;
+    const mi = RE_INICIO.exec(miolo[fim] ?? "");
+    if (mi) {
+      const ano = +mi[2] < mesFeita - 6 ? anoFeita + 1 : anoFeita;
+      try {
+        inicio = isoLocal(ano, +mi[2], +mi[1], +mi[3], +mi[4], fusoMinutos);
+      } catch {
+        return null;
+      }
+      fim++;
+    } else if (RE_PLACAR.test(miolo[fim] ?? "")) fim++;
+    if (!selecao) return null;
+    out.push({ selecao, odd: odd(mo), mercado, times, inicio });
+    ini = fim;
+    j = fim - 1;
+  }
+  return out.length && ini === miolo.length ? out : null;
+}
+var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica = {}) {
+  return /(^|\.)velvetspin\.[a-z]+$/i.test(dica.host ?? "") || linhas.some((l) => /^© \d{4} VELVETSPIN\b/i.test(l));
+}, ler(linhas, op) {
+  const cheias = linhas.filter((l) => l !== "");
+  const iDep = cheias.indexOf("Depositar");
+  const ms = iDep > 0 ? RE_REAIS.exec(cheias[iDep - 1]) : null;
+  if (!ms) throw new FalhaLeitura("nao_reconhecido", 'Não achei o saldo da Velvetspin ("R$" logo antes de "Depositar").');
+  const saldo = { valor: reais2(ms), moeda: "BRL" };
+  const apostas = [];
+  const avisos = [];
+  let foraDoPadrao = 0;
+  const vistos = /* @__PURE__ */ new Set();
+  for (let i = 2; i < cheias.length; i++) {
+    const mid = RE_ID2.exec(cheias[i]);
+    if (!mid) continue;
+    const k = cheias[i - 1] === "·" ? i - 2 : i - 1;
+    const mf = RE_FEITA3.exec(cheias[k] ?? "");
+    const tipo = cheias[k - 1] ?? "";
+    if (!mf || !RE_TIPO3.test(tipo)) continue;
+    const id = mid[1].trim();
+    const sit = SITUACAO2[(cheias[i + 1] ?? "").toLowerCase()];
+    const iAposta = cheias.indexOf("Aposta", i + 2);
+    const ok = sit && iAposta > 0 && iAposta - i <= 80;
+    const mv = ok ? RE_REAIS.exec(cheias[iAposta + 1] ?? "") : null;
+    const mo = ok && /^Odd total$/i.test(cheias[iAposta + 2] ?? "") ? RE_ODD2.exec(cheias[iAposta + 3] ?? "") : null;
+    const mr = ok && RE_RETORNO2.test(cheias[iAposta + 4] ?? "") ? RE_REAIS.exec(cheias[iAposta + 5] ?? "") : null;
+    const anoFeita = anoDe(+mf[2], op.agora, op.fusoMinutos);
+    const sels = ok ? selecoesDe(cheias.slice(i + 2, iAposta), anoFeita, +mf[2], op.fusoMinutos) : null;
+    let feitaEm = null;
+    try {
+      feitaEm = isoLocal(anoFeita, +mf[2], +mf[1], +mf[3], +mf[4], op.fusoMinutos);
+    } catch {
+      feitaEm = null;
+    }
+    if (!sit || !mv || !mo || !mr || !sels || !feitaEm) {
+      foraDoPadrao++;
+      continue;
+    }
+    const vv = reais2(mv), oo = odd(mo), rr = reais2(mr);
+    const bate = sit === "ABERTA" || (sit === "GREEN" ? Math.abs(vv * oo - rr) <= vv * 5e-3 + 0.01 : sit === "VOID" ? Math.abs(rr - vv) <= 0.01 : sit === "RED" ? rr === 0 : rr >= 0 && rr <= vv * oo + 0.01);
+    if (!bate) {
+      foraDoPadrao++;
+      i = iAposta + 5;
+      continue;
+    }
+    i = iAposta + 5;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    const valor = reais2(mv);
+    const oddTotal = odd(mo);
+    const retorno = reais2(mr);
+    const s0 = sels[0];
+    const multipla = sels.length > 1 || !/^simples$/i.test(tipo);
+    const jogo = s0.times.join(" x ");
+    const descricao = descricaoCurta2(sels.map((s) => `${s.times.join(" x ")} — ${s.mercado}: ${s.selecao}`).join(" + "));
+    const esporte = esporteDoTexto(s0.mercado, jogo) ?? (/prorroga/i.test(s0.mercado) ? null : "Futebol");
+    const aberta = sit === "ABERTA";
+    apostas.push({ idExterno: `velvetspin:bet:${id}`, descricao, odd: oddTotal, valor, moeda: "BRL", data: feitaEm, dataDaAposta: true, ...aberta ? { situacao: "ABERTA" } : { situacao: "ENCERRADA", resultado: sit, retorno }, ...!aberta && s0.inicio ? { inicioJogo: sels.map((s) => s.inicio).filter(Boolean).sort().at(-1) } : {}, planilhar: { jogo, times: s0.times, mercado: s0.mercado, selecao: s0.selecao, odd: oddTotal, inicio: s0.inicio ?? feitaEm, esporte, multipla, ...s0.inicio ? {} : { inicioEstimado: true } } });
+  }
+  if (foraDoPadrao) avisos.push(`${foraDoPadrao} aposta(s) da Velvetspin não foram lidas (cartão fora do padrão).`);
+  if (cheias.some((l) => RE_TRANSACOES.test(l))) avisos.push("As transações da Velvetspin ainda não são lidas (falta a amostra da página de transações): confira depósitos e saques à mão.");
+  const iAb = cheias.indexOf("Abertas");
+  const nAb = iAb >= 0 && /^\d{1,4}$/.test(cheias[iAb + 1] ?? "") ? Number(cheias[iAb + 1]) : null;
+  const abertas = apostas.filter((a) => a.situacao === "ABERTA");
+  const abertasCompletas = nAb !== null && !foraDoPadrao && nAb === abertas.length && cheias.includes("MINHAS APOSTAS") && (nAb > 0 || apostas.length > 0) ? abertas.map((a) => ({ idExterno: a.idExterno, descricao: a.descricao, valor: a.valor, odd: a.odd, data: a.data })) : void 0;
+  return { leitor: "velvetspin", nomeCasa: "Velvetspin", saldo, transacoes: [], apostas, descartadas: 0, avisos, ...abertasCompletas ? { abertasCompletas } : {} };
+} };
+var LEITORES = [stake, duel, duelAbertas, umWin, roobet, augebet, jogai, p2p, oddsturbo, velvetspin];
 function lerPagina(texto, opcoes = {}, dica = {}) {
   const linhas = linhasDe(texto);
   const candidatos = LEITORES.filter((l) => l.detectar(linhas, dica));
@@ -1315,7 +1441,7 @@ function montar(b, moedaEsperada) {
   };
   const s0 = sels[0];
   const descricao = sels.length === 1 ? `${nomes(s0)} — ${String(s0.market_name ?? "?")}: ${String(s0.outcome_name ?? "?")}` : `Múltipla de ${sels.length} seleções — ${nomes(s0)}`;
-  const odd = numTexto(b.k ?? b.total_k, "odd");
+  const odd2 = numTexto(b.k ?? b.total_k, "odd");
   const retorno = aberta ? null : numTexto(b.result_sum, "retorno");
   const inicios = sels.map((s) => Number(obj(s?.desc)?.scheduled)).filter((x) => Number.isFinite(x) && x > 0);
   const inicioJogo = inicios.length === sels.length ? Math.max(...inicios) * 1e3 : null;
@@ -1323,8 +1449,8 @@ function montar(b, moedaEsperada) {
   const t0 = Array.isArray(c0) ? c0.map((x) => obj(x)?.name).filter((x) => typeof x === "string" && !!x.trim()) : [];
   const sp = obj(obj(s0.desc)?.sport);
   const ini0 = Number(obj(s0.desc)?.scheduled);
-  const planilhar = { jogo: nomes(s0), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: String(s0.market_name ?? ""), selecao: String(s0.outcome_name ?? ""), odd: Math.round((odd > 1.001 || sels.length > 1 ? odd : Number(s0.k) > 1.001 ? Number(s0.k) : odd) * 1e3) / 1e3, inicio: inicios.length ? new Date(Math.min(...inicios) * 1e3).toISOString() : Number.isFinite(ini0) && ini0 > 0 ? new Date(ini0 * 1e3).toISOString() : null, esporte: typeof sp?.name === "string" && sp.name ? sp.name : null, multipla: sels.length > 1, ...status === "half_won" ? { meia: "MEIO_GREEN" } : status === "half_lost" ? { meia: "MEIO_RED" } : {} };
-  return { id, status, aberta, valor: centavos(valor), retorno: retorno === null ? null : centavos(retorno), odd: Math.round(odd * 1e3) / 1e3, feitaEm: Math.round(ts * 1e3), descricao: descricao.slice(0, 300), inicioJogo, planilhar };
+  const planilhar = { jogo: nomes(s0), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: String(s0.market_name ?? ""), selecao: String(s0.outcome_name ?? ""), odd: Math.round((odd2 > 1.001 || sels.length > 1 ? odd2 : Number(s0.k) > 1.001 ? Number(s0.k) : odd2) * 1e3) / 1e3, inicio: inicios.length ? new Date(Math.min(...inicios) * 1e3).toISOString() : Number.isFinite(ini0) && ini0 > 0 ? new Date(ini0 * 1e3).toISOString() : null, esporte: typeof sp?.name === "string" && sp.name ? sp.name : null, multipla: sels.length > 1, ...status === "half_won" ? { meia: "MEIO_GREEN" } : status === "half_lost" ? { meia: "MEIO_RED" } : {} };
+  return { id, status, aberta, valor: centavos(valor), retorno: retorno === null ? null : centavos(retorno), odd: Math.round(odd2 * 1e3) / 1e3, feitaEm: Math.round(ts * 1e3), descricao: descricao.slice(0, 300), inicioJogo, planilhar };
 }
 function listas(respostas, moeda, ignorar) {
   return respostas.filter((r) => r.operacao === OP_BETBY && !r.falhou).map((r) => {
@@ -1614,7 +1740,7 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
   });
   const sp = obj4(obj4(obj4(obj4(pernas[0].fx.tournament)?.category)?.sport));
   const esporte = typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null;
-  const odd = oddDaAposta(b);
+  const odd2 = oddDaAposta(b);
   const valorTxt = valor.toFixed(8);
   let chave;
   let descricao;
@@ -1622,12 +1748,12 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
   if (pernas.length === 1) {
     const p = pernas[0];
     const times = participantes(p.fx);
-    chave = `stake:aposta:${minutoIso4(p.inicio)}:${fnv([...times, p.mercado, p.selecao, odd, valorTxt].join("|"))}`;
+    chave = `stake:aposta:${minutoIso4(p.inicio)}:${fnv([...times, p.mercado, p.selecao, odd2, valorTxt].join("|"))}`;
     descricao = `${times.join(" x ")} — ${p.mercado}: ${p.selecao}`;
     data = minutoIso4(p.inicio);
   } else {
     const titulo = b.customBet === true ? `Múltipla do Mesmo Jogo com ${pernas.length} seleções` : `Múltipla de ${pernas.length} seleções`;
-    chave = `stake:aposta:multipla:${fnv([titulo, odd, valorTxt].join("|"))}`;
+    chave = `stake:aposta:multipla:${fnv([titulo, odd2, valorTxt].join("|"))}`;
     descricao = `${titulo} — ${participantes(pernas[0].fx).join(" x ")}`;
     const pend = pernas.filter((p) => p.status === "pending").map((p) => p.inicio);
     data = minutoIso4(pend.length ? Math.min(...pend) : Math.max(...pernas.map((p) => p.inicio)));
@@ -1638,8 +1764,8 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
     return null;
   }
   const t0 = participantes(pernas[0].fx);
-  const planilhar = { jogo: t0.join(" x "), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: pernas[0].mercado, selecao: pernas[0].selecao, odd, inicio: new Date(Math.min(...pernas.map((p) => p.inicio))).toISOString(), esporte, multipla: pernas.length > 1 };
-  const base2 = { chave, descricao, odd, valor: centavos(valor), moeda: "USD", data, planilhar };
+  const planilhar = { jogo: t0.join(" x "), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: pernas[0].mercado, selecao: pernas[0].selecao, odd: odd2, inicio: new Date(Math.min(...pernas.map((p) => p.inicio))).toISOString(), esporte, multipla: pernas.length > 1 };
+  const base2 = { chave, descricao, odd: odd2, valor: centavos(valor), moeda: "USD", data, planilhar };
   if (!encerrada) return { ...base2, situacao: "ABERTA" };
   const status = txt(b.status, "status da aposta");
   if (STATUS_AGUARDANDO.has(status)) return null;
@@ -1663,7 +1789,7 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
     else if (Math.abs(pagamento - valor) <= 5e-3) resultado = "VOID";
     else if (pagamento > valor) {
       resultado = "GREEN";
-      if (pernas.length === 1 && Math.abs(pagamento - valor * (1 + odd) / 2) <= 0.011 && Math.abs(pagamento - valor * odd) > 0.011) planilhar.meia = "MEIO_GREEN";
+      if (pernas.length === 1 && Math.abs(pagamento - valor * (1 + odd2) / 2) <= 0.011 && Math.abs(pagamento - valor * odd2) > 0.011) planilhar.meia = "MEIO_GREEN";
     } else {
       avisos.push(`Aposta com pagamento parcial (${nome}: ${valor.toFixed(2)} → ${pagamento.toFixed(2)}) ficou de fora, lance à mão.`);
       if (soPlanilhar && pernas.length === 1 && Math.abs(pagamento - valor / 2) <= 0.011) {
@@ -1989,8 +2115,8 @@ function lerSaldo(respostas, avisos) {
     if (ESTAVEIS2.has(moeda)) estaveis.push({ moeda, v });
     else if (v > 0) outras.push(moeda.toUpperCase());
   }
-  const reais2 = carteirasComDinheiro(respostas);
-  const usadas = reais2 && estaveis.some((e) => e.v > 0 && reais2.has(e.moeda)) ? estaveis.filter((e) => reais2.has(e.moeda)) : estaveis;
+  const reais3 = carteirasComDinheiro(respostas);
+  const usadas = reais3 && estaveis.some((e) => e.v > 0 && reais3.has(e.moeda)) ? estaveis.filter((e) => reais3.has(e.moeda)) : estaveis;
   const deFora = estaveis.filter((e) => e.v > 0 && !usadas.includes(e));
   const fmt = (l) => l.map((e) => `${e.moeda.toUpperCase()} ${brl2(e.v)}`).join(" + ");
   if (deFora.length) avisos.push(`1win: ${fmt(deFora)} em outra carteira, sem aposta com dinheiro nem depósito/saque (ex.: lucro de freebet), não conta no saldo (a 1win mostra a carteira ${usadas.filter((e) => e.v > 0).map((e) => e.moeda.toUpperCase()).join("/") || "principal"}).`);
@@ -2038,7 +2164,7 @@ function lerApostas2(respostas, avisos) {
       avisos.push(`Aposta grátis (freebet) da 1win (ID ${id}) ficou de fora: lance à mão se quiser.`);
       descartadas++;
     } else if (!(valor > 0)) throw fora5("aposta com valor zero");
-    const odd = Math.round(num2(bet.cf, "odd") * 1e3) / 1e3;
+    const odd2 = Math.round(num2(bet.cf, "odd") * 1e3) / 1e3;
     const feitaEm = quando2(bet.createdAt, "data da aposta");
     const s0 = sels[0] ?? {};
     const m = obj6(s0.match) ?? {};
@@ -2047,9 +2173,9 @@ function lerApostas2(respostas, avisos) {
     const descricao = (sels.length > 1 ? `Múltipla de ${sels.length} seleções — ${times.join(" x ")}` : `${times.join(" x ") || "1win"} — ${String(o.groupName ?? "?")}: ${String(o.name ?? "?")}`).slice(0, 300);
     const ini = Number(m.startAt);
     const sp = obj6(s0.sport);
-    const planilhar = { jogo: times.join(" x ") || "1win", times: times.length === 2 ? [times[0], times[1]] : null, mercado: String(o.groupName ?? ""), selecao: String(o.name ?? ""), odd, inicio: Number.isFinite(ini) && ini > 0 ? new Date(ini * 1e3).toISOString() : null, esporte: typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null, freebet, multipla: sels.length > 1 };
+    const planilhar = { jogo: times.join(" x ") || "1win", times: times.length === 2 ? [times[0], times[1]] : null, mercado: String(o.groupName ?? ""), selecao: String(o.name ?? ""), odd: odd2, inicio: Number.isFinite(ini) && ini > 0 ? new Date(ini * 1e3).toISOString() : null, esporte: typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null, freebet, multipla: sels.length > 1 };
     if (freebet) {
-      const fb = { idExterno: `1win:freebet:${id}`, descricao, odd, valor: centavos(bet.freebetAmount), moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
+      const fb = { idExterno: `1win:freebet:${id}`, descricao, odd: odd2, valor: centavos(bet.freebetAmount), moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
       if (bet.status === 0) soPlanilhar.push({ ...fb, situacao: "ABERTA" });
       else if (bet.status === 1 || bet.status === 2 || bet.status === 3) {
         const retorno2 = centavos(num2(bet.profitAmount, "retorno"));
@@ -2057,7 +2183,7 @@ function lerApostas2(respostas, avisos) {
       }
       continue;
     }
-    const base2 = { idExterno: `1win:bet:${id}`, descricao, odd, valor, moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
+    const base2 = { idExterno: `1win:bet:${id}`, descricao, odd: odd2, valor, moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
     if (bet.status === 0) {
       apostas.push({ ...base2, situacao: "ABERTA" });
       continue;
