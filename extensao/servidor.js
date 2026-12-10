@@ -9230,7 +9230,10 @@ function apostasForaDaPagina(relatorio, vistos, desde) {
     if (Number.isFinite(desde) && Number.isFinite(t) && t < desde) continue;
     ja.add(chave);
     const texto2 = String(i.texto ?? "");
-    out.push({ id: i.apostaId, casa: String(i.casa ?? "").trim(), casaId: i.casaId ?? null, jogo: String(i.jogo ?? ""), data: i.data ?? "", texto: texto2, copiar: String(i.copiar?.texto ?? texto2) });
+    const c = i.copiar ?? null;
+    const num4 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+    const detalhe = { valor: num4(c?.valor) ?? num4(i.valor), moeda: c?.moeda === "USD" || c?.moeda === "BRL" ? c.moeda : null, mercado: (c?.mercado || i.mercado) ?? null, selecao: c?.selecao || null, odd: num4(c?.odd) ?? num4(i.odd), resultado: String(i.dif ?? "").split("(")[0].trim() || null };
+    out.push({ id: i.apostaId, casa: String(i.casa ?? "").trim(), casaId: i.casaId ?? null, jogo: String(i.jogo ?? ""), data: i.data ?? "", texto: texto2, copiar: String(c?.texto ?? texto2), detalhe });
   }
   return out.sort((a, b) => a.data.localeCompare(b.data));
 }
@@ -9270,6 +9273,22 @@ function resumoPorCasa(porCasa, p, nomePlanilha2) {
   }
   for (const r of out.values()) r.repetidas = Math.max(0, r.recebidas - (r.novas + r.jaNaPlanilha + r.antes + r.semPlanilha + r.fora + r.perguntas + r.respondidas + r.semLeitor + r.outraMoeda));
   return [...out.values()];
+}
+var normJ = (s2) => String(s2 ?? "").toLowerCase().replace(/\s+/g, " ").replace(/\s+,/g, ",").trim();
+function partesDoJogo(p) {
+  if (!p) return { jogo: "", mercado: null, selecao: null, pernas: [] };
+  const jogo = p.times?.length ? p.times.join(" x ") : String(p.jogo ?? "").trim();
+  const mercado = p.mercado && normJ(p.mercado) !== normJ(jogo) ? String(p.mercado).trim() : null;
+  const selecao = p.selecao && normJ(p.selecao) !== normJ(jogo) && normJ(p.selecao) !== normJ(p.mercado) ? String(p.selecao).trim() : null;
+  const fonte = p.multipla ? String(p.selecao ?? p.jogo ?? "") : "";
+  const vistos = /* @__PURE__ */ new Set();
+  const pernas = fonte.split(/\s*,\s+|\s+,\s*|\s+\/\s+/).map((x) => x.trim()).filter((x) => x && !vistos.has(normJ(x)) && vistos.add(normJ(x)));
+  return { jogo, mercado, selecao, pernas };
+}
+function textoDoJogo(p) {
+  if (!p) return null;
+  const x = partesDoJogo(p);
+  return `${x.jogo}${x.mercado ? `, ${x.mercado}` : ""}${x.selecao ? `: ${x.selecao}` : ""}`;
 }
 var ErroPlanilhador = class extends Error {
 };
@@ -9410,7 +9429,7 @@ async function previaDoPlanilhador(db, pedidoBruto, desdePadrao2 = PLANILHADOR_D
   const idsNaPrevia = idsVistosNaPrevia(p);
   for (const c of corrigir) idsNaPrevia.add(c.c.entrada.id);
   const foraDaPagina = apostasForaDaPagina((await ultimaLeituraProstake(db).catch(() => null))?.relatorio, idsNaPrevia, desde);
-  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: f.entrada.planilhar ? `${f.entrada.planilhar.times ? f.entrada.planilhar.times.join(" vs ") : f.entrada.planilhar.jogo}, ${f.entrada.planilhar.mercado}: ${f.entrada.planilhar.selecao}` : null, valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}` })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos], foraDaPagina, porCasa: resumoPorCasa(porCasa, p, (id) => lidasSemVip.find((x) => x.id === id)?.nome ?? destinos.find((x) => x.id === id)?.nome ?? null) };
+  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: textoDoJogo(f.entrada.planilhar), valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}`, quantia: f.entrada.valor, moeda: f.entrada.moeda, data: f.entrada.planilhar?.inicio ?? null, odd: f.entrada.planilhar?.odd ?? null, multipla: f.entrada.planilhar?.multipla === true, partes: f.entrada.planilhar ? partesDoJogo(f.entrada.planilhar) : null })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos], foraDaPagina, porCasa: resumoPorCasa(porCasa, p, (id) => lidasSemVip.find((x) => x.id === id)?.nome ?? destinos.find((x) => x.id === id)?.nome ?? null) };
 }
 var dynamic10 = "force-dynamic";
 var maxDuration4 = 60;

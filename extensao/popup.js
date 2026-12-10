@@ -1,6 +1,6 @@
 import "./local.js";
 import { criar as criarAmigos } from "./amigos.js";
-import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro } from "./regras.js";
+import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro, textoRestaurado, textoUltimaCopia } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 import { CSS_PLANILHAS, montarPlanilhas } from "./planilhas.js";
 document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_PLANILHAS + CSS_CALMA }));
@@ -426,6 +426,22 @@ function botoesNovos(rodando, marcadas, semCasa, lidas, totalCasas, pn) {
   const bt = (id, cls, ic, nome, sub, onclick, disabled) => el("button", { class: `bt3 ${cls}`, id, disabled, title: sub, onclick }, el("b", { text: nome }));
   return el("div", { class: "sec" }, rodando ? el("button", { class: "btn prim lendo", onclick: () => chrome.runtime.sendMessage({ tipo: "parar" }) }, st.progresso.parando ? "Parando… termina a página aberta" : `Lendo… ${lidas} de ${totalCasas} prontas · Parar`) : el("div", { class: "tres3", id: "planilhador" }, ehPerfilExtra(st.opcoes) ? null : bt("btn-planilhar", "", "inbox", "Planilhar", "apostas novas", () => planilhador("planilhar"), false), ehPerfilExtra(st.opcoes) ? null : bt("btn-corrigir", "", "okc", "Corrigir", "resultados", () => planilhador("corrigir"), false), bt("atualizar", "prim", "ref", "Atualizar", marcadas ? plural(marcadas, "casa", "casas") : "saldos", () => iniciar(), !marcadas && !semCasa.length)), el("div", { class: "rod3" }, pn?.aConfirmar ? el("button", { class: "lk", onclick: () => abrirNoApp("/entrada") }, `Caixa de entrada · ${pn.aConfirmar}`) : null, rodando || ehPerfilExtra(st.opcoes) ? null : el("button", { class: "lk", id: "btn-conferir", onclick: () => planilhador("conferir") }, "Conferir planilhas")));
 }
+function avisoRestauro() {
+  const r = st.restaurada;
+  if (st.restauroErro && !r) return el("div", { class: "msg", id: "restauroErro" }, st.restauroErro, " ", el("button", { class: "lk", text: "Abrir a extensão", onclick: () => abrirNoApp("/") }));
+  if (!r) return null;
+  const faltam = Array.isArray(r.permissoes) ? r.permissoes : [];
+  const fechar = async () => {
+    st.restaurada = null;
+    await chrome.storage.local.remove("configRestaurada");
+    render();
+  };
+  return el("div", { class: "card-site", id: "restaurada" }, el("div", {}, el("b", { text: "Configurações restauradas" }), el("small", { text: textoRestaurado({ ...r, faltam: faltam.length }) })), faltam.length ? el("button", { class: "btn peq prim", id: "darPermissoes", text: "Dar permissões", onclick: () => chrome.permissions.request({ origins: faltam }, async (dada) => {
+    if (!dada) return aviso('Sem as permissões, a extensão não lê essas páginas. Toque em "Dar permissões" de novo quando quiser.');
+    await fechar();
+    aviso("Permissões dadas. Tudo pronto.", true);
+  }) }) : el("button", { class: "btn peq", id: "fecharRestaurada", text: "Ok", onclick: fechar }));
+}
 function telaPrincipal() {
   const pn = st.painel;
   const { linhas, semCasa } = agruparPorCasa(st.paginas, casas());
@@ -440,6 +456,7 @@ function telaPrincipal() {
     partes.push(patrimonioNovo(pn));
   }
   if (pn && !pn.erro && st.banco) partes.push(formBanco());
+  partes.push(avisoRestauro());
   partes.push(...amigos.cartoes());
   const aba = abaDeSite();
   if (aba && st.quadrosSem?.length && ehMyBetsDuel(aba.url) && st.paginas.some((p) => p.url === aba.url || ehMyBetsDuel(p.url) && new URL(p.url).origin === new URL(aba.url).origin)) partes.push(el("div", { class: "card-site", id: "semPermQuadro" }, avatar("Duel"), el("div", {}, el("b", { text: "My Bets da Duel" }), el("small", { text: `Falta a permissão do quadro do sportsbook (${st.quadrosSem.map((o) => new URL(o).hostname).join(", ")}): sem ela as apostas abertas não são lidas.` })), el("button", { class: "btn peq", text: "Dar permissão do quadro", onclick: darPermissaoQuadro })));
@@ -545,7 +562,13 @@ function partesConfig() {
   } }), el("small", { class: "dica", text: ehPerfilExtra(o) ? "Apague o nome para voltar a ser o perfil principal." : "Num perfil extra do Brave, escreva o apelido da conta (ex.: Conta3)." }))), secao("Geral", listaCfg(linhaCfg({ tag: "button", id: "ir-casas", ic: "casa", cor: "verde", titulo: "Casas no Atualizar", sub: el("span", { class: "selo-v", text: `${ligadas.filter((l) => l.casa.incluirNoAtualizar).length} de ${ligadas.length} ligadas` }), onclick: ir("config-casas") }), linhaCfg({ tag: "button", id: "cfg-planilhas", ic: "grade", cor: "azul", titulo: "Planilhas", sub: "Quais conferir e em quais planilhar", onclick: () => amigos.abrirPlanilhas() }), linhaCfg({ tag: "button", id: "cfg-tutorial", ic: "estrela", cor: "lilas", titulo: "Tutorial", sub: "Como adicionar casas e planilha", onclick: () => amigos.abrirTutorial() }), linhaCfg({ tag: "button", id: "cfg-dados", ic: "gear", cor: "ambar", titulo: "Meus dados", sub: "Cópia de segurança, restaurar e apagar", onclick: () => abrirNoApp("#copia") }), linhaCfg({ ic: "relogio", cor: "ambar", titulo: "Planilhar a partir de", sub: "Só jogos deste dia em diante", title: "O botão Planilhar só lança jogos deste dia em diante (00:00 de Brasília).", dir: el("input", { type: "date", class: "hora", id: "planilhar-desde", value: /^\d{4}-\d{2}-\d{2}$/.test(o.planilharDesde ?? "") ? o.planilharDesde : "", "aria-label": "Planilhar apostas a partir de", onchange: (e) => salvarOpcoes({ planilharDesde: e.target.value || "" }) }) }))), o.prostake === true ? secao("Conferir a partir de", caixaFiltros()) : null, secao("Avisos", listaCfg(opcao("Número no ícone", "Quantos itens esperam sua confirmação", toggle(o.numeroNoIcone, "Número no ícone", (v) => salvarOpcoes({ numeroNoIcone: v }))), opcao("Lembrete diário", "Avisa para rodar o Atualizar tudo", el("input", { type: "time", class: "hora", value: o.lembreteHora, disabled: !o.lembrete, "aria-label": "Horário do lembrete", onchange: (e) => salvarOpcoes({ lembreteHora: e.target.value || "09:00" }) }), toggle(o.lembrete, "Lembrete diário", (v) => salvarOpcoes({ lembrete: v }))))), secao(null, listaCfg(linhaCfg({ tag: "button", id: "ir-avancado", ic: "gear", cor: "cinza", titulo: "Avançado", sub: "Leitura e manutenção", onclick: ir("config-avancado") })))], avancado: () => [conexao, secao("Leitura", listaCfg(opcao("Casas ao mesmo tempo", { curto: "Uma termina, outra começa", longo: "Quando uma termina, começa a próxima." }, el("div", { class: "step" }, el("button", { "aria-label": "Menos", text: "−", onclick: () => salvarOpcoes({ concorrencia: Math.max(1, o.concorrencia - 1) }) }), el("span", { text: String(o.concorrencia) }), el("button", { "aria-label": "Mais", text: "+", onclick: () => salvarOpcoes({ concorrencia: Math.min(5, o.concorrencia + 1) }) }))), opcao("Modo cauteloso", { curto: "Pausa de 1–3 s entre cliques", longo: "Pausas de 1 a 3 s entre cliques, como uma pessoa." }, toggle(o.cauteloso, "Modo cauteloso", (v) => salvarOpcoes({ cauteloso: v }))), opcao("Modo rápido", { curto: "Lê o ProStake em janela minimizada", longo: "Lê e grava no ProStake sem reabrir a planilha inteira e lê numa janela minimizada. Desligue para comparar os tempos." }, toggle(o.modoRapido !== false, "Modo rápido", (v) => salvarOpcoes({ modoRapido: v }))), opcao("Gravar numa volta", { curto: "Grava e confere tudo de uma vez", longo: "Gravar usa a leitura do ProStake do botão (se tiver menos de 1 min) e grava e confere tudo de uma vez, parando no 1º erro. Desligue para reler o ProStake e gravar a 1ª antes do resto." }, toggle(o.gravarUmaVolta !== false, "Gravar numa volta", (v) => salvarOpcoes({ gravarUmaVolta: v }))), opcao("Leitura direta", { curto: "Stake e Duel sem clicar em “Próximo”", longo: "Stake (Definido) e Duel (My Bets): as páginas seguintes são pedidas direto pela página da casa (o mesmo pedido do site, 1,5 a 3 s entre um e outro), sem clicar em Próximo / Show more. Se falhar, volta a clicar." }, toggle(o.leituraDireta !== false, "Leitura direta", (v) => salvarOpcoes({ leituraDireta: v }))), opcao("Ler sem abrir abas", { curto: "Lê casas num quadro invisível", longo: "Lê as casas (1win e My Bets da Duel) e o ProStake num quadro invisível: sem aba, sem janela, sem clique. Se o quadro falhar, a página é lida pela aba, como antes. Liga também o Modo rápido." }, toggle(o.casasSemAba === true && o.prostakeSemAba === true && o.atualizarSemAba !== false, "Ler sem abrir abas", (v) => salvarOpcoes({ casasSemAba: v, prostakeSemAba: v, atualizarSemAba: v, ...v ? { modoRapido: true } : {} }))), ehPerfilExtra(o) ? opcao("Ler o ProStake", AVISO_PERFIL_EXTRA) : opcao("Ler o ProStake", { curto: "Só lê no fim do Atualizar, nunca clica", longo: "No fim do Atualizar tudo, abre o ProStake (logado por você) só para LER as planilhas escolhidas e conferir com as casas. Nenhum clique lá." }, toggle(o.prostake === true, "Ler o ProStake", async (v) => {
     if (v && !await chrome.permissions.request({ origins: ["https://prostakemanager.com/*"] }).catch(() => false)) return aviso("Sem a permissão do site, o ProStake não é lido.");
     await salvarOpcoes({ prostake: v });
-  })), opcao("Ler casas com erro", { curto: "Tenta de novo as que falharam", longo: "Lê de novo as páginas que não deram resultado na última vez." }, toggle(o.lerComErro, "Ler casas com erro", (v) => salvarOpcoes({ lerComErro: v }))))), st.mostrarTestes ? secao("Testes", listaCfg(...testesCfg(o))) : null, secao("Manutenção", listaCfg((() => {
+  })), opcao("Ler casas com erro", { curto: "Tenta de novo as que falharam", longo: "Lê de novo as páginas que não deram resultado na última vez." }, toggle(o.lerComErro, "Ler casas com erro", (v) => salvarOpcoes({ lerComErro: v }))))), st.mostrarTestes ? secao("Testes", listaCfg(...testesCfg(o))) : null, secao("Manutenção", listaCfg(opcao("Cópia das configurações", { curto: textoUltimaCopia(st.copiaConfig), longo: "Uma cópia (dados e configurações) vai sozinha para a pasta Downloads, no arquivo banca-copia.json. Para voltar, aqui ou em outro computador: Meus dados → Restaurar." }, el("button", { class: "btn-c", id: "guardarCopia", text: "Guardar agora", onclick: async () => {
+    await chrome.runtime.sendMessage({ tipo: "guardarConfig" }).catch(() => {
+    });
+    st.copiaConfig = (await chrome.storage.local.get("copiaConfig")).copiaConfig ?? null;
+    const boa = !!st.copiaConfig?.em && !st.copiaConfig.erro;
+    aviso(boa ? `Cópia guardada ${st.copiaConfig.onde ?? "na extensão"}.` : textoUltimaCopia(st.copiaConfig), boa);
+  } })), (() => {
     const linha = opcao("Lembrar por endereço", "Ensina uma página de casa que a extensão não reconhece", el("button", { class: "btn-c", text: av === "end" ? "Fechar" : "Colar", onclick: () => (st.avancado = av === "end" ? null : "end", render()) }));
     if (av === "end") {
       const inp = el("input", { class: "inp", placeholder: "https://...", "aria-label": "Endereço da página" });
@@ -644,6 +667,15 @@ chrome.storage.onChanged.addListener(async (mud, area) => {
     if (antes && !st.progresso?.rodando) await carregarPainel();
     render();
   }
+  if (area === "local" && (mud.configRestaurada || mud.restauroErro || mud.copiaConfig || mud.paginas || mud.sites || mud.opcoes)) {
+    if (mud.configRestaurada) st.restaurada = mud.configRestaurada.newValue ?? null;
+    if (mud.restauroErro) st.restauroErro = mud.restauroErro.newValue ?? null;
+    if (mud.copiaConfig) st.copiaConfig = mud.copiaConfig.newValue ?? null;
+    if (mud.paginas) st.paginas = mud.paginas.newValue ?? [];
+    if (mud.sites) st.sites = mud.sites.newValue ?? {};
+    if (mud.opcoes) st.opcoes = { ...OPCOES_PADRAO, ...mud.opcoes.newValue ?? {} };
+    render();
+  }
   if (area === "local" && mud.statusCasas) {
     st.statusCasas = mud.statusCasas.newValue ?? {};
     render();
@@ -658,8 +690,10 @@ chrome.storage.onChanged.addListener(async (mud, area) => {
   versaoNoDisco().then((v) => VERSAO_NOVA = v);
   await trocarVersao().catch(() => {
   });
-  const l = await chrome.storage.local.get(["paginas", "sites", "opcoes", "statusCasas", "appUrl", "tentativas", "entrega", "ignorados"]);
-  Object.assign(st, { paginas: l.paginas ?? [], sites: l.sites ?? {}, opcoes: { ...OPCOES_PADRAO, ...l.opcoes ?? {} }, statusCasas: l.statusCasas ?? {}, tentativas: l.tentativas ?? {}, entrega: l.entrega ?? null, ignorados: Array.isArray(l.ignorados) ? l.ignorados : [], appUrl: (l.appUrl ?? APP_PADRAO).replace(/\/+$/, "") });
+  const l = await chrome.storage.local.get(["paginas", "sites", "opcoes", "statusCasas", "appUrl", "tentativas", "entrega", "ignorados", "configRestaurada", "restauroErro", "copiaConfig"]);
+  Object.assign(st, { paginas: l.paginas ?? [], sites: l.sites ?? {}, opcoes: { ...OPCOES_PADRAO, ...l.opcoes ?? {} }, statusCasas: l.statusCasas ?? {}, tentativas: l.tentativas ?? {}, entrega: l.entrega ?? null, ignorados: Array.isArray(l.ignorados) ? l.ignorados : [], appUrl: (l.appUrl ?? APP_PADRAO).replace(/\/+$/, ""), restaurada: l.configRestaurada ?? null, restauroErro: l.restauroErro ?? null, copiaConfig: l.copiaConfig ?? null });
+  chrome.runtime.sendMessage({ tipo: "restaurarConfig" }).catch(() => {
+  });
   st.progresso = (await chrome.storage.session.get("progresso")).progresso ?? null;
   const abaTeste = Number(new URLSearchParams(location.search).get("aba"));
   const [aba] = abaTeste ? [await chrome.tabs.get(abaTeste).catch(() => null)] : await chrome.tabs.query({ active: true, currentWindow: true });

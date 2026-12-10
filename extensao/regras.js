@@ -1302,9 +1302,9 @@ export function listaPlanilhador(r, botao) {
   });
   const perguntas = (r?.perguntas ?? []).map((q) => `${q.casa}: ${q.texto}`);
   const perguntasResp = (r?.perguntas ?? []).map((q) => ({ id: q.id, texto: `${q.casa}: ${q.texto}`, responder: q.responder === true }));
-  const fora = (r?.fora ?? []).map((f) => ({ titulo: `${f.casa}${f.jogo ? ` · ${f.jogo}` : ""} · ${f.valor}`, texto: f.motivo === "MULTIPLA" ? "múltipla: planilhar à mão" : f.texto }));
+  const fora = (r?.fora ?? []).map((f) => ({ titulo: `${f.casa}${f.jogo ? ` · ${f.jogo}` : ""} · ${f.valor}`, texto: f.motivo === "MULTIPLA" ? "múltipla: planilhar à mão" : f.texto, ...cartaoFora(f) }));
   const antes = r?.antesDoInicio ? `${r.antesDoInicio} aposta(s) de antes de ${quando(r.desde).slice(0, 5)} ficam de fora (seguem no "O que fazer").` : "";
-  const foraDaPagina = (r?.foraDaPagina ?? []).map((f) => ({ id: f.id, titulo: [f.casa, f.data ? quando(f.data).slice(0, 5) : "", f.jogo].filter(Boolean).join(" · "), texto: f.texto ?? "", copiar: f.copiar ?? f.texto ?? "" }));
+  const foraDaPagina = (r?.foraDaPagina ?? []).map((f) => ({ id: f.id, titulo: [f.casa, f.data ? quando(f.data).slice(0, 5) : "", f.jogo].filter(Boolean).join(" · "), texto: f.texto ?? "", copiar: f.copiar ?? f.texto ?? "", ...cartaoSumiu(f) }));
   const nFp = foraDaPagina.length;
   const titulo = itens.length ? `Planilhar ${itens.length} aposta(s)` : fora.length ? `Nada para gravar · ${fora.length} ${fora.length === 1 ? "aposta" : "apostas"} fora da lista: lance à mão` : nFp ? `Nada para gravar · ${nFp} ${nFp === 1 ? "aposta não está" : "apostas não estão"} mais na página da casa: lance à mão` : "Nada faltando planilhar ✓";
   return { titulo, vazio: !itens.length, itens, perguntas, perguntasResp, fora, foraDaPagina, lidoEm, avisos: antes ? [...avisos, antes] : avisos, alerta, planilhas };
@@ -1796,3 +1796,85 @@ export function conferirConferidas(mandados, lidas) {
     return { chave: m.chave, ok, texto: ok ? `${RES_CONF[m.patch.result] ?? m.patch.result} ✓` : `na planilha ficou ${RES_CONF[a.result] ?? a.result} (${a.profit_loss})` };
   });
 }
+export const CONFIG_CHAVES = ["paginas", "sites", "opcoes", "planilhasDesmarcadas", "ignorados", "ignoradasPlanilha", "grupoVip", "grupoComparar", "grupoTelegram", "planForaOk"];
+const temValor = (v) => v != null && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+export function copiaDaConfig(local, origens = [], versao) {
+  const chaves = {};
+  for (const k of CONFIG_CHAVES) if (temValor(local?.[k])) chaves[k] = local[k];
+  const permissoes = [...new Set((Array.isArray(origens) ? origens : []).filter((o) => /^https:\/\/[^/\s]+\/\*$/.test(o)))].sort();
+  return { ...versao ? { versao } : {}, chaves, permissoes };
+}
+export const copiaConfigLigada = (appUrl, local) => !/^https?:\/\/[^/]+\.invalid(:\d+)?(\/|$)/.test(String(appUrl ?? APP_PADRAO)) && (local?.copiaConfigTeste === true || !/^https?:\/\/([^/]+\.)?(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(String(appUrl ?? APP_PADRAO)));
+export function juntarRestauro(local, copia) {
+  const c = copia?.chaves ?? {};
+  const l = local ?? {};
+  const novo = {};
+  if (Array.isArray(c.paginas) && c.paginas.length) {
+    const aqui = Array.isArray(l.paginas) ? l.paginas : [];
+    const urls = new Set(aqui.map((p) => p?.url));
+    novo.paginas = [...aqui, ...c.paginas.filter((p) => p?.url && !urls.has(p.url))];
+  }
+  if (temValor(c.sites)) novo.sites = { ...c.sites, ...l.sites ?? {} };
+  if (temValor(c.opcoes)) novo.opcoes = { ...l.opcoes ?? {}, ...c.opcoes };
+  for (const k of CONFIG_CHAVES) if (!(k in novo) && temValor(c[k]) && !temValor(l[k])) novo[k] = c[k];
+  return novo;
+}
+export const permissoesFaltando = (copia, dadas) => {
+  const tem = new Set(Array.isArray(dadas) ? dadas : []);
+  return (Array.isArray(copia?.permissoes) ? copia.permissoes : []).filter((o) => /^https:\/\/[^/\s]+\/\*$/.test(o) && !tem.has(o));
+};
+const dataHoraCurta = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+export function textoRestaurado(r) {
+  const n = Number(r?.paginas) || 0;
+  const base = `Restaurei ${n ? `${n} página${n === 1 ? "" : "s"} e ` : ""}as configurações de ${dataHoraCurta(r?.em)}.`;
+  const f = Number(r?.faltam) || 0;
+  return f ? `${base} Falta dar a permissão de ${f} site${f === 1 ? "" : "s"} (o navegador pede um clique).` : base;
+}
+export const textoUltimaCopia = (c, onde = c?.onde ?? "em Downloads") => c?.em ? `Última cópia ${onde}: ${dataHoraCurta(c.em)}${c.erro ? ` · a última tentativa falhou (${c.erro})` : ""}` : c?.erro ? `Ainda sem cópia ${onde} (${c.erro})` : `Ainda sem cópia ${onde}`;
+export const FORA_NADA_A_FAZER = { CASHOUT_DEVOLVIDO: "cashout = aposta desfeita", FREEBET_NAO_GREEN: "freebet que não ganhou", FREEBET_ABERTA: "freebet ainda aberta" };
+const valorColado = (v, moeda) => typeof v === "number" && Number.isFinite(v) ? `${moeda === "BRL" ? "R$" : "US$"}${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
+const diaMesNg = (iso) => iso && Number.isFinite(Date.parse(iso)) ? quando(iso).slice(0, 5) : "";
+const oddBr = (o) => typeof o === "number" && Number.isFinite(o) ? o.toFixed(2).replace(".", ",") : "";
+export function cartaoFora(f) {
+  const p = f?.partes ?? null;
+  const nada = FORA_NADA_A_FAZER[f?.motivo];
+  const multipla = f?.motivo === "MULTIPLA" || f?.multipla === true;
+  const pernas = Array.isArray(p?.pernas) ? p.pernas : [];
+  const valor = valorColado(f?.quantia, f?.moeda) || String(f?.valor ?? "").replace(/\s+/, "");
+  const meta = [f?.casa, nada ? "" : diaMesNg(f?.data), valor, nada ?? ""].filter(Boolean).join(" · ");
+  const titulo = multipla ? `Múltipla${pernas.length ? ` · ${pernas.length} jogos` : ""}` : p?.jogo || f?.jogo || "Aposta";
+  const azul = multipla ? "" : [p?.mercado, p?.selecao].filter(Boolean).join(p?.mercado && p?.selecao && !/[:·]$/.test(p.mercado) ? ": " : " ") + (oddBr(f?.odd) ? ` @ ${oddBr(f.odd)}` : "");
+  const copiar = [diaMesNg(f?.data), f?.casa, multipla ? `Múltipla: ${pernas.join(" + ")}` : p?.jogo || f?.jogo || "", multipla ? "" : [p?.mercado, p?.selecao].filter(Boolean).join(": "), typeof f?.quantia === "number" ? f.quantia.toFixed(2).replace(".", ",") : "", oddBr(f?.odd)].join("	");
+  return { id: f?.id ?? null, grupo: nada ? "nada" : "mao", meta, tituloCartao: titulo, azul, pernas: multipla ? pernas : [], motivoTexto: nada || multipla ? "" : String(f?.texto ?? ""), copiarFora: copiar };
+}
+export function cartaoSumiu(f) {
+  const d = f?.detalhe ?? {};
+  const res = String(d.resultado ?? "").toLowerCase();
+  const meta = [f?.casa, diaMesNg(f?.data), valorColado(d.valor, d.moeda)].filter(Boolean).join(" · ");
+  const azul = [d.mercado && d.selecao && d.mercado !== d.selecao ? `${d.mercado}: ${d.selecao}` : d.selecao || d.mercado || ""].join("") + (oddBr(d.odd) ? ` @ ${oddBr(d.odd)}` : "");
+  return { meta, resultado: res && res !== "aberta" ? res : res === "aberta" ? "aberta" : "", tituloCartao: f?.jogo || "Aposta", azul: azul || String(f?.texto ?? "") };
+}
+export function casasLidasPlan({ porCasa = [], casas = [], grupos = [] } = {}) {
+  const out = [];
+  const vistas = /* @__PURE__ */ new Set();
+  for (const c of Array.isArray(porCasa) ? porCasa : []) {
+    const fora = (c.fora ?? 0) + (c.semPlanilha ?? 0) + (c.semLeitor ?? 0) + (c.outraMoeda ?? 0) + (c.perguntas ?? 0) + (c.novas ?? 0);
+    const total = c.recebidas ?? 0;
+    vistas.add(c.casa);
+    out.push({ casa: c.casa, total, ok: Math.max(0, total - fora), fora, lida: true });
+  }
+  const nomeDe = new Map((casas ?? []).map((c) => [c.id, c]));
+  const comGrupo = new Set((grupos ?? []).map((g) => nomeDe.get(g?.casaId)?.nome).filter(Boolean));
+  for (const c of casas ?? []) {
+    if (c.arquivada || vistas.has(c.nome) || !LEITORES_PLANILHAR.has(c.leitor)) continue;
+    vistas.add(c.nome);
+    out.push({ casa: c.nome, total: 0, ok: 0, fora: 0, lida: false, lidaSemAposta: comGrupo.has(c.nome) });
+  }
+  return out;
+}
+export const textoCasaLida = (l) => !l.lida ? "não lida" : `${l.ok} de ${l.total}`;

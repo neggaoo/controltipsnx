@@ -308,6 +308,41 @@
       #manuais .tab-man.retido, #manuais .tab-man.retido-novo { border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 6px; }
       button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
       .vazio { margin: 30px 16px; color: var(--mfg); text-align: center; }
+      
+      .ng { margin: 2px 0 4px; }
+      .ng-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      .ng-topo h3 { margin: 0; font-size: 19px; font-weight: 700; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+      .ng-topo .ng-hora, .ng-topo .ng-n { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+      .ng-voltar { background: none; border: 0; color: var(--mfg); font-size: 20px; line-height: 1; padding: 0 4px 0 0; cursor: pointer; }
+      .ng-sub { color: var(--mfg); font-size: 13px; margin: 4px 0 12px; }
+      .ng-sec { display: flex; justify-content: space-between; align-items: center; color: var(--faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 14px 2px 6px; }
+      .ng-sec button { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
+      .ng-lista { background: color-mix(in srgb, var(--card) 70%, var(--bg)); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+      .ng-lin { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--border); width: 100%; background: none; color: inherit; font: inherit; text-align: left; border-left: 0; border-right: 0; border-bottom: 0; }
+      .ng-lista > :first-child { border-top: 0; }
+      .ng-lin b { font-weight: 600; color: var(--fg); }
+      .ng-lin.apagada b, .ng-lin.apagada .ng-dir { color: var(--faint); }
+      button.ng-lin { cursor: pointer; }
+      .ng-dir { color: var(--mfg); font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+      .ng-fora { color: var(--casa-laranja); }
+      .ng-check { color: var(--ok); }
+      .ng-motivo { padding: 0 14px 10px; color: var(--mfg); font-size: 12px; }
+      .ng-res small { display: block; color: var(--mfg); font-size: 12.5px; margin-top: 2px; }
+      .ng-cont { font-weight: 700; font-size: 15px; }
+      .ng-cont.laranja { color: var(--casa-laranja); } .ng-cont.amarelo { color: var(--warn); }
+      .ng-seta { color: var(--faint); font-size: 16px; }
+      .ng-cartao { padding: 11px 14px; border-top: 1px solid var(--border); }
+      .ng-lista > .ng-cartao:first-child { border-top: 0; }
+      .ng-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--mfg); font-size: 12.5px; }
+      .ng-meta .ng-res-green { color: var(--ok); } .ng-meta .ng-res-red { color: var(--danger); }
+      .ng-tit { color: var(--jogo); font-weight: 650; font-size: 14.5px; margin-top: 3px; }
+      .ng-azul { color: var(--mercado); font-size: 13.5px; margin-top: 2px; }
+      .ng-perna { color: var(--linha2); font-size: 13.5px; margin-top: 2px; }
+      .ng-nota { color: var(--faint); font-size: 12px; margin-top: 3px; }
+      .ng-lk { background: none; border: 0; color: var(--mercado); font-weight: 600; font-size: 13px; cursor: pointer; padding: 0; white-space: nowrap; }
+      .ng-lk.feito { color: var(--ok); }
+      .ng-mais { display: block; width: 100%; text-align: center; padding: 11px; border-top: 1px solid var(--border); }
+      .ng-copiar-todas { background: var(--primary); color: var(--pfg); border: 0; border-radius: 9px; padding: 6px 12px; font-weight: 650; font-size: 13px; cursor: pointer; }
     </style>
   </head>
   <body>

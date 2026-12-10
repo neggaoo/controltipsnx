@@ -1,7 +1,7 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
 import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
-import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
+import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, casasLidasPlan, textoCasaLida, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
 .qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
@@ -146,7 +146,8 @@ async function carregarManuais() {
   }
 }
 async function carregar() {
-  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas", "ignoradasPlanilha", "lidosCasas", "paginas"]);
+  const loc = await chrome.storage.local.get(["appUrl", "sites", "opcoes", "planilhasDesmarcadas", "ignoradasPlanilha", "lidosCasas", "paginas", "planForaOk"]);
+  st.planForaOk = Array.isArray(loc.planForaOk) ? loc.planForaOk : [];
   st.lembradas = Array.isArray(loc.paginas) ? loc.paginas : [];
   st.lidos = loc.lidosCasas && typeof loc.lidosCasas === "object" ? loc.lidosCasas : null;
   st.ign = loc.ignoradasPlanilha && typeof loc.ignoradasPlanilha === "object" ? loc.ignoradasPlanilha : {};
@@ -742,6 +743,69 @@ function caixinhasGravarEm(l, ocupado) {
   return el("div", { class: "pl-destinos", id: "plan-gravar-em" }, el("small", { text: "Gravar em" }), el("div", { class: "pl-cxs" }, ...cxs.map((c) => el("label", { class: `pl-cx${c.marcada ? " on" : ""}` }, el("input", { type: "checkbox", "data-pl": c.id, checked: c.marcada, disabled: ocupado, onchange: (ev) => alternarPlanilha(c.id, ev.target.checked) }), el("span", { text: c.nome }), el("em", { text: `${c.moeda === "USD" ? "US$" : "R$"} · ${c.n || "nenhuma"}` })))));
 }
 const linhasPorPlanilha = (p) => (p.resultado?.porPlanilha ?? []).map((g) => el("div", { class: "pl-linha plan-por-planilha" }, el("div", {}, el("b", { text: `${g.n} ${p.botao === "corrigir" ? g.n === 1 ? "corrigida" : "corrigidas" : g.n === 1 ? "gravada" : "gravadas"} na ${g.nome}${p.resultado.ok ? " ✓" : ""}` }), el("small", { text: g.casas.join(", ") })), p.resultado.ok ? el("span", { class: "pl-ok", text: "✓" }) : null));
+let ngTela = null;
+let ngChave = null;
+const ngAbertas = /* @__PURE__ */ new Set();
+const ngCopiadas = /* @__PURE__ */ new Set();
+let ngVerSumiram = 3;
+const NG_PERNAS = 3;
+const ngCopiar = (t, b, ok = "✓ Copiada") => navigator.clipboard?.writeText(t).then(() => {
+  b.textContent = ok;
+  b.classList.add("feito");
+}).catch(() => b.textContent = "Selecione e copie") ?? Promise.resolve();
+function nadaParaGravar(p, l, fonte) {
+  const chave = `${fonte?.chave ?? ""}|${p.resposta?.prostakeLidoEm ?? ""}`;
+  if (ngChave !== chave) ngChave = chave, ngTela = null, ngAbertas.clear(), ngCopiadas.clear(), ngVerSumiram = 3;
+  const okFora = new Set(Array.isArray(st.planForaOk) ? st.planForaOk : []);
+  const fora = (l.fora ?? []).filter((f) => !(f.grupo === "nada" && f.id && okFora.has(f.id)));
+  const sumiram = l.foraDaPagina ?? [];
+  const ir = (t) => () => (ngTela = t, render(), document.getElementById("planilhador")?.scrollIntoView({ block: "start" }));
+  const lido = p.resposta?.prostakeLidoEm ?? fonte?.criadoEm ?? null;
+  const hora = lido ? (() => {
+    const q = new Date(lido).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const [d, h] = q.split(", ");
+    return `${h} · ${d}`;
+  })() : "";
+  const topo = (titulo, dir, voltar) => el("div", { class: "ng-topo" }, el("h3", {}, voltar ? el("button", { class: "ng-voltar", id: "ng-voltar", "aria-label": "Voltar", text: "‹", onclick: ir(null) }) : null, titulo), dir);
+  if (ngTela === "fora" && fora.length) {
+    const mao = fora.filter((f) => f.grupo !== "nada");
+    const nada = fora.filter((f) => f.grupo === "nada");
+    const cartao = (f, k) => {
+      const todas = ngAbertas.has(`m:${k}`);
+      const pernas = todas ? f.pernas : f.pernas.slice(0, NG_PERNAS);
+      const b = el("button", { class: "ng-lk", text: "Copiar", onclick: () => ngCopiar(f.copiarFora, b) });
+      return el("div", { class: "ng-cartao", "data-fora": f.id ?? "" }, el("div", { class: "ng-meta" }, el("span", { text: f.meta }), f.grupo === "nada" ? null : b), el("div", { class: "ng-tit", text: f.tituloCartao }), ...pernas.map((t) => el("div", { class: "ng-perna", text: t })), f.pernas.length > NG_PERNAS && !todas ? el("button", { class: "ng-lk", style: "margin-top:6px", text: `Ver mais ${f.pernas.length - NG_PERNAS} jogos`, onclick: () => (ngAbertas.add(`m:${k}`), render()) }) : null, f.azul ? el("div", { class: "ng-azul", text: f.azul }) : null, f.motivoTexto ? el("div", { class: "ng-nota", text: f.motivoTexto }) : null);
+    };
+    const marcarOk = async () => {
+      const ids = [.../* @__PURE__ */ new Set([...okFora, ...nada.map((f) => f.id).filter(Boolean)])].slice(-500);
+      st.planForaOk = ids;
+      await chrome.storage.local.set({ planForaOk: ids }).catch(() => {
+      });
+      if (!mao.length) ngTela = null;
+      render();
+    };
+    return [el("div", { class: "ng", id: "ng-fora" }, topo("Fora da lista", el("span", { class: "ng-n", text: String(fora.length) }), true), el("div", { class: "ng-sub", text: "O Planilhar não grava estas sozinho." }), mao.length ? el("div", { class: "ng-sec" }, el("span", { text: "Planilhar à mão" })) : null, mao.length ? el("div", { class: "ng-lista", id: "ng-mao" }, ...mao.map((f, k) => cartao(f, k))) : null, nada.length ? el("div", { class: "ng-sec" }, el("span", { text: "Nada a fazer" }), el("button", { class: "ng-lk", id: "ng-marcar-ok", text: "Marcar ok", onclick: marcarOk })) : null, nada.length ? el("div", { class: "ng-lista", id: "ng-nada" }, ...nada.map((f, k) => cartao(f, `n${k}`))) : null)];
+  }
+  if (ngTela === "sumiram" && sumiram.length) {
+    const vis = sumiram.slice(0, ngVerSumiram);
+    const todas = el("button", { class: "ng-copiar-todas", id: "ng-copiar-todas", text: "Copiar todas", onclick: () => ngCopiar(sumiram.map((f) => f.copiar).join("\n"), todas, "✓ Copiadas").then(() => (sumiram.forEach((f) => ngCopiadas.add(f.id)), render())) });
+    return [el("div", { class: "ng", id: "ng-sumiram" }, topo("Sumiram da casa", sumiram.length > 1 ? todas : null, true), el("div", { class: "ng-sub", text: "A casa mostrou antes, mas não estão na planilha. Copie e cole." }), el("div", { class: "ng-lista", id: "ng-sumiram-lista" }, ...vis.map((f) => {
+      const feita = ngCopiadas.has(f.id);
+      const b = el("button", { class: `ng-lk${feita ? " feito" : ""}`, text: feita ? "✓ Copiada" : "Copiar", onclick: () => ngCopiar(f.copiar, b).then(() => ngCopiadas.add(f.id)) });
+      const res = f.resultado ? el("span", { class: /green/.test(f.resultado) ? "ng-res-green" : /red/.test(f.resultado) ? "ng-res-red" : "", text: f.resultado }) : null;
+      return el("div", { class: "ng-cartao fp-item", "data-id": f.id }, el("div", { class: "ng-meta" }, el("span", {}, f.meta, res ? " · " : "", res), b), el("div", { class: "ng-tit", text: f.tituloCartao }), f.azul ? el("div", { class: "ng-azul", text: f.azul }) : null);
+    }), sumiram.length > vis.length ? el("button", { class: "ng-lk ng-mais", id: "ng-ver-mais", text: `Ver mais ${sumiram.length - vis.length}`, onclick: () => (ngVerSumiram = sumiram.length, render()) }) : null))];
+  }
+  const casasL = casasLidasPlan({ porCasa: p.resposta?.porCasa, casas: st.casas, grupos: fonte?.grupos });
+  const motivoDe = new Map((p.motivos ?? []).map((m) => [m.casa, m.texto]));
+  const resolver = [fora.length ? { id: "ng-ir-fora", t: "Fora da lista", s: "Planilhar à mão", n: fora.length, cor: "laranja", tela: "fora" } : null, sumiram.length ? { id: "ng-ir-sumiram", t: "Sumiram da casa", s: "Faltam na planilha", n: sumiram.length, cor: "amarelo", tela: "sumiram" } : null].filter(Boolean);
+  return [el("div", { class: "ng", id: "ng-inicio" }, topo("Nada para gravar", el("span", { class: "ng-hora", text: hora })), el("div", { class: "ng-sub", id: "ng-sub", text: resolver.length ? "Tudo o que as casas mostraram já está na planilha, menos o que está em Para resolver." : "Tudo o que as casas mostraram já está na planilha." }), casasL.length ? el("div", { class: "ng-sec" }, el("span", { text: "Casas lidas" })) : null, casasL.length ? el("div", { class: "ng-lista", id: "ng-casas" }, ...casasL.flatMap((c) => {
+    const aberta = ngAbertas.has(`c:${c.casa}`);
+    const motivo = motivoDe.get(c.casa);
+    const dir = el("span", { class: "ng-dir" }, el("span", { text: textoCasaLida(c) }), c.lida && c.fora ? el("span", { class: "ng-fora", text: `· ${c.fora} fora` }) : null, c.lida && !c.fora ? el("span", { class: "ng-check", text: "✓" }) : null);
+    return [el("button", { class: `ng-lin${c.lida ? "" : " apagada"}`, "data-casa": c.casa, "aria-expanded": motivo ? String(aberta) : null, onclick: motivo ? () => (aberta ? ngAbertas.delete(`c:${c.casa}`) : ngAbertas.add(`c:${c.casa}`), render()) : null }, el("b", { text: c.casa }), dir), aberta && motivo ? el("div", { class: "ng-motivo", text: motivo }) : null];
+  })) : null, resolver.length ? el("div", { class: "ng-sec" }, el("span", { text: "Para resolver" })) : null, resolver.length ? el("div", { class: "ng-lista", id: "ng-resolver" }, ...resolver.map((r) => el("button", { class: "ng-lin ng-res", id: r.id, onclick: ir(r.tela) }, el("span", {}, el("b", { text: r.t }), el("small", { text: r.s })), el("span", { class: "ng-dir" }, el("span", { class: `ng-cont ${r.cor}`, text: String(r.n) }), el("span", { class: "ng-seta", text: "›" }))))) : null)];
+}
 function cartaoPlanilhador(lendo, fonte) {
   if (chavePerfil(st.perfil)) return el("div", { class: "card" }, el("div", { class: "rf-item", id: "plan-perfil-extra", text: AVISO_PERFIL_EXTRA }));
   const p = fonte && st.plan?.fonte?.chave === fonte.chave ? st.plan : null;
@@ -766,6 +830,13 @@ function cartaoPlanilhador(lendo, fonte) {
   if (p?.lista) {
     const l = p.lista;
     if (l.alerta) filhos.push(el("div", { class: "rf-item aviso", id: "plan-alerta", text: l.alerta }));
+    if (p.botao === "planilhar" && l.vazio) {
+      filhos.push(...nadaParaGravar(p, l, fonte));
+      if (!ngTela && l.perguntas.length) filhos.push(el("div", { class: "rf-frase", id: "plan-perguntas", text: "Perguntas (não entram até você responder):" }), ...(l.perguntasResp ?? l.perguntas.map((t) => ({ texto: t }))).map((q) => perguntaPlanilhar(p, q, ocupado)));
+      if (!ngTela) for (const a of l.avisos) filhos.push(el("div", { class: "rf-item fraco", text: a }));
+      if (!ngTela && fonte?.falta) filhos.push(el("div", { class: "rf-item fraco", id: "plan-falta", text: fonte.falta }));
+      return el("div", { class: "card", id: "planilhador" }, ...filhos);
+    }
     const cx = usaCaixinhas(l) && !l.vazio;
     const novoCr = p.botao === "corrigir" && !l.vazio;
     if (cx && !novoCr) filhos.push(caixinhasGravarEm(l, ocupado));

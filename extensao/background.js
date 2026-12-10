@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, caudaBetby, caudaDefinido, itensDefinido, guardaDefinido, alvoDoPlanilhar, stakeCobreDesde } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, caudaBetby, caudaDefinido, itensDefinido, guardaDefinido, alvoDoPlanilhar, stakeCobreDesde, CONFIG_CHAVES, copiaDaConfig, copiaConfigLigada, juntarRestauro, permissoesFaltando } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -2839,6 +2839,14 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     responder(rodando);
     return;
   }
+  if (msg?.tipo === "restaurarConfig") {
+    restaurarConfig().then(responder, () => responder({ feito: false }));
+    return true;
+  }
+  if (msg?.tipo === "guardarConfig") {
+    guardarConfigNoApp().then(() => responder(true), () => responder(false));
+    return true;
+  }
   if (msg?.tipo === "painel") {
     config().then(({ appUrl }) => painel(appUrl)).then(responder);
     return true;
@@ -2931,6 +2939,86 @@ async function virarPadrao() {
 chrome.runtime.onInstalled.addListener(() => virarPadrao().catch(() => {
 }).then(agendar).then(atualizarIcone).catch(() => {
 }));
+let copiaTimer = null;
+let copiaExtra = null;
+function agendarCopiaConfig() {
+  clearTimeout(copiaTimer);
+  copiaTimer = setTimeout(() => guardarConfigNoApp().catch(() => {
+  }), 4e3);
+}
+const urlDoApp = (l) => String(l?.appUrl ?? APP_PADRAO).replace(/\/+$/, "");
+async function guardarConfigNoApp() {
+  if (copiaExtra) return copiaExtra();
+  const local = await chrome.storage.local.get([...CONFIG_CHAVES, "appUrl", "restaurarPendente", "copiaConfigTeste", "configRestaurada"]);
+  const appUrl = urlDoApp(local);
+  if (!copiaConfigLigada(appUrl, local) || local.restaurarPendente) return;
+  const { origins = [] } = await chrome.permissions.getAll().catch(() => ({}));
+  const pendentes = Array.isArray(local.configRestaurada?.permissoes) ? local.configRestaurada.permissoes : [];
+  const fixas = new Set(chrome.runtime.getManifest().host_permissions ?? []);
+  const corpo = copiaDaConfig(local, [...origins, ...pendentes].filter((o) => !fixas.has(o)), chrome.runtime.getManifest().version);
+  if (!Object.keys(corpo.chaves).length) return;
+  try {
+    const r = await fetch(`${appUrl}/api/extensao/config`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(15e3) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 401 ? "sem login na extensão" : typeof j.error === "string" ? j.error : `erro ${r.status}`);
+    await chrome.storage.local.set({ copiaConfig: { em: j.em } });
+  } catch (e) {
+    const { copiaConfig } = await chrome.storage.local.get("copiaConfig").catch(() => ({}));
+    await chrome.storage.local.set({ copiaConfig: { ...copiaConfig?.em ? { em: copiaConfig.em } : {}, erro: String(e?.message ?? e).slice(0, 80), suja: true } }).catch(() => {
+    });
+  }
+}
+let restaurando = null;
+function restaurarConfig() {
+  return restaurando ??= restaurarConfigJa().finally(() => restaurando = null);
+}
+async function restaurarConfigJa() {
+  const local = await chrome.storage.local.get(["appUrl", "restaurarPendente", "copiaConfigTeste"]);
+  if (!local.restaurarPendente) return { feito: false };
+  const appUrl = urlDoApp(local);
+  if (!copiaConfigLigada(appUrl, local)) {
+    await chrome.storage.local.remove("restaurarPendente");
+    return { feito: false };
+  }
+  try {
+    const r = await fetch(`${appUrl}/api/extensao/config`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(15e3) });
+    if (r.status === 404) {
+      await chrome.storage.local.remove(["restaurarPendente", "restauroErro"]);
+      agendarCopiaConfig();
+      return { feito: false, nada: true };
+    }
+    if (!r.ok) {
+      await chrome.storage.local.set({ restauroErro: r.status === 401 ? "Feche e abra o navegador para eu restaurar as suas páginas e configurações." : `Não consegui restaurar as configurações: a extensão respondeu com erro (${r.status}).` });
+      return { feito: false };
+    }
+    const copia = await r.json();
+    const atual = await chrome.storage.local.get(CONFIG_CHAVES);
+    const novo = juntarRestauro(atual, copia);
+    const { origins = [] } = await chrome.permissions.getAll().catch(() => ({}));
+    const faltam = permissoesFaltando(copia, origins);
+    await chrome.storage.local.set({ ...novo, configRestaurada: { em: copia.em, paginas: Array.isArray(copia.chaves?.paginas) ? copia.chaves.paginas.length : 0, permissoes: faltam, faltam: faltam.length } });
+    await chrome.storage.local.remove(["restaurarPendente", "restauroErro"]);
+    await virarPadrao().catch(() => {
+    });
+    agendarCopiaConfig();
+    return { feito: true };
+  } catch {
+    await chrome.storage.local.set({ restauroErro: "Não consegui falar com a extensão para restaurar as configurações (tento de novo ao abrir a extensão)." }).catch(() => {
+    });
+    return { feito: false };
+  }
+}
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d?.reason === "install") chrome.storage.local.set({ restaurarPendente: true }).then(restaurarConfig).catch(() => {
+  });
+});
+chrome.runtime.onStartup.addListener(() => restaurarConfig().catch(() => {
+}));
+chrome.storage.onChanged.addListener((mud, area) => {
+  if (area === "local" && CONFIG_CHAVES.some((k) => k in mud)) agendarCopiaConfig();
+});
+chrome.permissions.onAdded?.addListener(() => agendarCopiaConfig());
+chrome.permissions.onRemoved?.addListener(() => agendarCopiaConfig());
 chrome.runtime.onStartup?.addListener(() => virarPadrao().catch(() => {
 }));
 chrome.runtime.onStartup.addListener(() => agendar().then(atualizarIcone).catch(() => {
@@ -2942,6 +3030,8 @@ chrome.storage.onChanged.addListener((mud, area) => {
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "icone") {
     atualizarIcone().catch(() => {
+    });
+    chrome.storage.local.get("copiaConfig").then(({ copiaConfig }) => copiaConfig?.suja ? guardarConfigNoApp() : null).catch(() => {
     });
     trocarVersao({ ocupada: rodando || psOcupado() || provandoCasas || !!quadroPs }).catch(() => {
     });
@@ -2986,4 +3076,53 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     }
   })().then(responder, (e) => responder({ erro: String(e?.message ?? e).slice(0, 200) }));
   return true;
+});
+const NOME_COPIA = "banca-copia.json";
+const CHAVES_COPIA_BANCA = ["amigosPlanilhas", "amigosPronto"];
+const dataUrlJson = (texto) => `data:application/json;charset=utf-8,${encodeURIComponent(texto)}`;
+async function copiaEmArquivo() {
+  const local = await chrome.storage.local.get(["paginas", "sites", "opcoes", "amigosPronto", "amigosPasso", "amigosPlanilhas", "amigosOutro", "planilhasDesmarcadas", "ignorados", "ignoradasPlanilha", "planForaOk", "copiaArquivo"]);
+  if (local.amigosPronto !== true || !(local.paginas ?? []).length) return;
+  if (local.copiaArquivo?.pausada) return;
+  const { appUrl } = await config();
+  const dados = await fetch(`${appUrl}/api/amigos/copia`).then((r) => r.ok ? r.json() : null).catch(() => null);
+  const { copiaArquivo, ...resto } = local;
+  if (!dados?.tabelas) {
+    await chrome.storage.local.set({ copiaConfig: { ...copiaArquivo?.em ? { em: copiaArquivo.em } : {}, onde: `em Downloads (${copiaArquivo?.nome || NOME_COPIA})`, erro: "não consegui juntar os dados", suja: true } });
+    return;
+  }
+  const texto = JSON.stringify({ ...dados, local: resto });
+  const nome = copiaArquivo?.nome || null;
+  try {
+    const id = await chrome.downloads.download({ url: dataUrlJson(texto), filename: nome ?? NOME_COPIA, conflictAction: nome ? "overwrite" : "uniquify", saveAs: false });
+    const item = await esperarDownload(id);
+    if (item?.state !== "complete") throw new Error(item?.error ? `o navegador recusou (${item.error})` : "o arquivo não terminou");
+    const final = String(item.filename ?? "").split("/").pop().split(String.fromCharCode(92)).pop() || nome || NOME_COPIA;
+    await chrome.storage.local.set({ copiaArquivo: { nome: final, em: (/* @__PURE__ */ new Date()).toISOString() }, copiaConfig: { em: (/* @__PURE__ */ new Date()).toISOString(), onde: `em Downloads (${final})` } });
+    chrome.downloads.erase({ id }).catch(() => {
+    });
+  } catch (e) {
+    const erro = String(e?.message ?? e).slice(0, 80);
+    if (/USER_CANCELED/.test(erro)) {
+      await chrome.storage.local.set({ copiaArquivo: { ...copiaArquivo ?? {}, pausada: true }, copiaConfig: { ...copiaArquivo?.em ? { em: copiaArquivo.em } : {}, onde: `em Downloads (${nome ?? NOME_COPIA})`, erro: "pausada: o navegador pergunta onde salvar cada arquivo" } });
+      return;
+    }
+    await chrome.storage.local.set({ copiaConfig: { ...copiaArquivo?.em ? { em: copiaArquivo.em } : {}, onde: `em Downloads (${nome ?? NOME_COPIA})`, erro, suja: true } });
+  }
+}
+async function esperarDownload(id) {
+  for (let i = 0; i < 100; i++) {
+    const [item] = await chrome.downloads.search({ id });
+    if (!item || item.state !== "in_progress") return item;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
+}
+copiaExtra = copiaEmArquivo;
+const DADOS_COPIA_MS = 6 * 36e5;
+chrome.storage.onChanged.addListener((mud, area) => {
+  if (area !== "local") return;
+  if (CHAVES_COPIA_BANCA.some((k) => k in mud)) return agendarCopiaConfig();
+  if ("statusCasas" in mud || "ultimoGravarEm" in mud) chrome.storage.local.get("copiaArquivo").then(({ copiaArquivo }) => !copiaArquivo?.em || Date.now() - Date.parse(copiaArquivo.em) > DADOS_COPIA_MS ? agendarCopiaConfig() : null).catch(() => {
+  });
 });
