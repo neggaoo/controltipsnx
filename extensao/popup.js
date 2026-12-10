@@ -1,6 +1,6 @@
 import "./local.js";
 import { criar as criarAmigos } from "./amigos.js";
-import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro, textoRestaurado, textoUltimaCopia } from "./regras.js";
+import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, paginaNaoServe, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro, textoRestaurado, textoUltimaCopia } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 import { CSS_PLANILHAS, montarPlanilhas } from "./planilhas.js";
 document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_PLANILHAS + CSS_CALMA }));
@@ -111,6 +111,8 @@ function formBanco() {
 }
 function adicionarPagina(url, titulo, casaId) {
   if (!url || !ehSite(url)) return aviso("Abra a página da casa (https) nesta aba primeiro.");
+  const naoServe = paginaNaoServe(url, casaId ? tiposQueFaltam(st.paginas.filter((p) => p.casaId === casaId)) : []);
+  if (naoServe) return aviso(naoServe);
   const { origin } = new URL(url);
   const quadros = ehMyBetsDuel(url) && url === st.aba?.url ? st.quadros.filter((o) => o !== origin) : [];
   chrome.permissions.request({ origins: [`${origin}/*`, ...quadros.map((o) => `${o}/*`)] }, async (dada) => {

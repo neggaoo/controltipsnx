@@ -450,6 +450,25 @@ export function tiposQueFaltam(paginas) {
   if (tem.size) tem.add("saldo");
   return ["saldo", "apostas", "transacoes"].filter((t) => !tem.has(t));
 }
+export function paginaNaoServe(url, faltam = []) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const caminho = u.pathname.replace(/\/+$/, "").replace(/^\/(pt|pt-br|br|en|es)(?=\/|$)/i, "").toLowerCase();
+  if (!/^\/(sports?|esportes?|sportsbook|live|ao-?vivo|in-?play|live-?betting)$/.test(caminho)) return null;
+  let resto = `${u.search}${u.hash}`;
+  try {
+    resto = decodeURIComponent(resto);
+  } catch {
+  }
+  if (/my-?bets|bt-path=\/?bets|bet-?history|apostas|\bbets?\b|transa[cç]|deposit|withdraw|saque|wallet|carteira|history|hist[oó]rico|balance|saldo|account|conta|profile|perfil|cashier/i.test(resto)) return null;
+  const nomes = { apostas: '"Minhas apostas" (o histórico das suas apostas)', transacoes: '"Transações" (depósitos e saques)', saldo: "a página da carteira (com o saldo)" };
+  const abrir = (faltam.length ? faltam : ["apostas", "transacoes"]).map((t) => nomes[t]).filter(Boolean);
+  return `Esta é a página inicial de esportes (${u.pathname}): ela não mostra as suas apostas, o saldo nem as transações, então não foi lembrada. Abra ${abrir.join(" ou ")} e clique em "Adicionar esta página" de novo.`;
+}
 export function sugerirNome(url) {
   const partes = hostDe(url).split(".").filter(Boolean);
   const n = partes.length >= 2 ? partes[partes.length - 2] : partes[0] ?? "";
