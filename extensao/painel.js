@@ -1,7 +1,7 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
 import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
-import { AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
+import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
 .qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
@@ -571,8 +571,11 @@ async function pedirPlanilhador(botao, fonte, manter = null) {
   render();
   const psPrevia = (fonte.paginas ?? []).find((x) => x?.fonte === "prostake")?.lidaEm ?? null;
   let r;
+  let motivosVez = () => [];
   try {
-    const pedido = pedidoPlanilhador(fonte.grupos, fonte.paginas, { desde: await desdeAtual() });
+    const desdePl = await desdeAtual();
+    const pedido = pedidoPlanilhador(fonte.grupos, fonte.paginas, { desde: desdePl });
+    motivosVez = () => motivosPlanilhar({ porCasa: r?.resposta?.porCasa, grupos: fonte.grupos, casas: st.casas, desde: desdePl });
     if (botao === "conferir") pedido.conferirModo = modoConferir(st.confFiltro, fonte.criadoEm ? new Date(fonte.criadoEm).toISOString() : null);
     let registro = null;
     try {
@@ -583,7 +586,8 @@ async function pedirPlanilhador(botao, fonte, manter = null) {
     if (!pedido.casas.length) {
       if (registro) postar("/api/planilhador/registro", { registro }).catch(() => {
       });
-      throw new Error("Nenhuma casa desta leitura trouxe apostas com os dados do jogo. Clique de novo.");
+      const m = motivosVez().map((x) => x.texto);
+      throw new Error(`Nenhuma casa desta leitura trouxe apostas para planilhar.${m.length ? ` ${m.join(" ")}` : " Clique de novo."}`);
     }
     r = { resposta: await postar("/api/planilhador", registro ? { ...pedido, registro } : pedido) };
     try {
@@ -597,7 +601,8 @@ async function pedirPlanilhador(botao, fonte, manter = null) {
   const lista = r.resposta ? botao === "conferir" ? listaConferir(r.resposta) : listaPlanilhador(r.resposta, botao) : null;
   if (botao === "conferir" && r.resposta && !lista) r = { erro: "A extensão não devolveu a conferência: atualize a extensão e tente de novo." };
   const chaves = botao === "conferir" ? (lista?.grupos ?? []).flatMap((g) => g.itens).filter((i) => i.gravar).map((i) => [i.chave, manter?.[i.chave] ?? false]) : (lista?.itens ?? []).map((i) => [i.chave, manter?.[i.chave] ?? true]);
-  st.plan = { botao, fonte, carregando: false, ...r, psPrevia: r.resposta ? psPrevia : null, lista: botao === "conferir" && !lista ? null : lista, marcadas: Object.fromEntries(chaves) };
+  const motivos = botao === "planilhar" && r.resposta ? motivosVez() : [];
+  st.plan = { botao, fonte, carregando: false, ...r, motivos, psPrevia: r.resposta ? psPrevia : null, lista: botao === "conferir" && !lista ? null : lista, marcadas: Object.fromEntries(chaves) };
   render();
 }
 async function lerProstakeAgora(rapido = false) {
@@ -767,6 +772,7 @@ function cartaoPlanilhador(lendo, fonte) {
     const vista = novoCr ? vistaCorrigir(l, marcasDoGravar(p)) : null;
     if (novoCr) filhos.push(...corrigirNovo(p, l, vista, ocupado, desm, cx));
     else filhos.push(el("div", { class: `rf-linha ${l.vazio && !l.fora.length && !(l.foraDaPagina ?? []).length ? "ok" : ""}`, id: "plan-titulo" }, el("b", { text: l.titulo }), el("span", { class: "rf-v fraco", text: l.lidoEm })));
+    if (p.botao === "planilhar" && (p.motivos ?? []).length) filhos.push(el("div", { class: "rf-grupo", id: "plan-motivos" }, el("div", { class: "rf-frase", text: l.vazio ? "Por que não há nada para planilhar:" : "Casas sem aposta nova:" }), ...p.motivos.map((m) => el("div", { class: "rf-item", "data-casa": m.casa, text: m.texto }))));
     for (const i of novoCr ? [] : l.itens) {
       const fora = !!i.planilha && desm.has(i.planilha.id);
       filhos.push(el("label", { class: `item plan-item${fora ? " pl-fora" : ""}`, "data-chave": i.chave }, el("input", { type: "checkbox", checked: !fora && p.marcadas[i.chave] !== false, disabled: ocupado || fora, onchange: (ev) => (p.marcadas[i.chave] = ev.target.checked, render()) }), el("span", {}, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("small", { text: t }))), cx && i.planilha ? el("span", { class: "pl-dest", text: fora ? `não vai (${i.planilha.nome} desmarcada)` : `→ ${i.planilha.nome}` }) : null));

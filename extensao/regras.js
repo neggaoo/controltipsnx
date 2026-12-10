@@ -9,7 +9,7 @@ export const ehPerfilExtra = (opcoes) => !!chavePerfil(opcoes?.perfil);
 export const casasDoPerfil = (casas, perfil) => (Array.isArray(casas) ? casas : []).filter((c) => chavePerfil(c?.perfil) === chavePerfil(perfil));
 export const casasParaExtensao = (casas, perfil) => (Array.isArray(casas) ? casas : []).map((c) => chavePerfil(c?.perfil) === chavePerfil(perfil) ? c : { ...c, arquivada: true, incluirNoAtualizar: false, outroPerfil: true });
 export const AVISO_PERFIL_EXTRA = "Este é um perfil extra: aqui a extensão só lê as casas e grava na extensão. O ProStake, o Planilhar e o Corrigir rodam só no perfil principal.";
-export const OPCOES_PADRAO = { perfil: "", concorrencia: 3, cauteloso: true, lerComErro: false, numeroNoIcone: true, lembrete: false, lembreteHora: "09:00", resumoNoPainel: true, prostake: true, modoRapido: true, prostakeSemAba: true, leituraDireta: true, gravarUmaVolta: true, casasSemAba: true, atualizarSemAba: true };
+export const OPCOES_PADRAO = { perfil: "", concorrencia: 3, cauteloso: true, lerComErro: false, numeroNoIcone: true, lembrete: false, lembreteHora: "09:00", resumoNoPainel: true, prostake: true, modoRapido: true, prostakeSemAba: true, leituraDireta: true, gravarUmaVolta: true, casasSemAba: true, atualizarSemAba: true, planilharHistorico: true };
 export const ROTA_STAKE_ATIVO = "^(/[a-z]{2}(-[a-z]{2})?)?/my-bets/sports/?$";
 export const ROTA_STAKE_DEFINIDO = "^(/[a-z]{2}(-[a-z]{2})?)?/my-bets/sports/settled/?$";
 export const ROTA_STAKE_RETIRADAS = "^(/[a-z]{2}(-[a-z]{2})?)?/transactions/withdrawals/?$";
@@ -94,6 +94,29 @@ export function alvoDefinido(r) {
   const ts = [r?.maisAntiga, r?.desde, r?.planilha].filter((d) => typeof d === "string" && Number.isFinite(Date.parse(d)));
   if (!ts.length) return null;
   return ts.reduce((a, b) => Date.parse(b) < Date.parse(a) ? b : a);
+}
+export function alvoDoPlanilhar(alvoApp, desdeIso) {
+  const ts = [alvoApp, desdeIso].filter((d) => typeof d === "string" && Number.isFinite(Date.parse(d)));
+  return ts.length ? ts.reduce((a, b) => Date.parse(b) < Date.parse(a) ? b : a) : null;
+}
+export function stakeCobreDesde(paginas, desdeIso) {
+  const t = Date.parse(desdeIso ?? "");
+  if (!Number.isFinite(t)) return true;
+  for (const p of paginas ?? []) {
+    let host = "";
+    try {
+      host = new URL(p?.url ?? "").hostname;
+    } catch {
+      continue;
+    }
+    if (!/(^|\.)stake\./i.test(host) || !/^(definido|settled)$/i.test(String(p?.aba ?? "").trim())) continue;
+    const listas = (Array.isArray(p.rede) ? p.rede : []).filter((r) => r?.operacao === "SportSportList" && Array.isArray(r.corpo?.data?.user?.sportBetList));
+    if (!listas.length) continue;
+    if (listas.at(-1).corpo.data.user.sportBetList.length < DEFINIDO_LIMITE) continue;
+    const ts = listas.flatMap((l) => l.corpo.data.user.sportBetList.map((x) => Date.parse(x?.bet?.updatedAt))).filter(Number.isFinite);
+    if (!ts.length || Math.min(...ts) > t) return false;
+  }
+  return true;
 }
 export function decidirDefinido({ alvo, resumo, paginas, ativas = null, faltaram = 0 }) {
   const t = Date.parse(alvo ?? "");
@@ -893,7 +916,13 @@ export function linhaCasaSimples(casa, porCasa) {
   let textoEmJogo = null;
   if (!temEm) textoEmJogo = n ? `${n} ${n === 1 ? "aberta" : "abertas"}` : "nada em jogo";
   else if (!casa.emApostas) textoEmJogo = nf ? `${nf} ${nf === 1 ? "freebet aberta" : "freebets abertas"}` : "nada em jogo";
-  return { sub: fora ? `${pl} · fora do Atualizar` : pl, valor: Number(casa?.saldoAtual) || 0, emJogo: temEm ? casa.emApostas : null, textoEmJogo, fora };
+  let alerta = false;
+  if (textoEmJogo === "nada em jogo" && !(Number(casa?.saldoAtual) > 0)) {
+    const nunca = !casa?.ultimaLeituraEm || casa?.nova === true;
+    textoEmJogo = nunca ? "ainda não lida: rode o Atualizar" : "saldo 0 e nenhuma aposta: se não for isso, a leitura veio zerada (confira o login e abra Minhas apostas)";
+    alerta = true;
+  }
+  return { sub: fora ? `${pl} · fora do Atualizar` : pl, valor: Number(casa?.saldoAtual) || 0, emJogo: temEm ? casa.emApostas : null, textoEmJogo, fora, alerta };
 }
 function gruposPendentes(r, feitos) {
   const corr = feitos?.corrigidas ?? {};
@@ -1131,6 +1160,49 @@ const dinheiro = (v, moeda) => `${moeda === "BRL" ? "R$" : "US$"} ${Number(v ?? 
 const comSinal = (v, moeda) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${dinheiro(Math.abs(v), moeda)}`;
 const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const num = (v) => String(v).replace(".", ",");
+export function motivosPlanilhar({ porCasa = [], grupos = [], casas = [], desde = null } = {}) {
+  const dia = desde && Number.isFinite(Date.parse(desde)) ? quando(desde).slice(0, 5) : "";
+  const s = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const out = [];
+  const doApp = new Map((Array.isArray(porCasa) ? porCasa : []).map((c) => [c.casa, c]));
+  const nomeDe = new Map((casas ?? []).map((c) => [c.id, c.nome]));
+  const periodo = /* @__PURE__ */ new Map();
+  for (const g of grupos ?? []) {
+    const ts = (g?.paraPlanilhar ?? []).map((e) => Date.parse(e?.planilhar?.inicio ?? "")).filter(Number.isFinite);
+    const nome = nomeDe.get(g?.casaId);
+    if (nome && ts.length) periodo.set(nome, ` (jogos de ${quando(new Date(Math.min(...ts)).toISOString()).slice(0, 5)} a ${quando(new Date(Math.max(...ts)).toISOString()).slice(0, 5)})`);
+  }
+  for (const c of doApp.values()) {
+    if (c.novas > 0) continue;
+    const jaEm = (c.jaEm ?? []).map((j) => `${j.planilha}${(c.jaEm ?? []).length > 1 ? ` ${j.n}` : ""}`).join(", ");
+    const moeda = c.moeda === "BRL" ? "R$" : "US$";
+    const partes = [c.jaNaPlanilha && `${c.jaNaPlanilha} já na planilha${jaEm ? ` (${jaEm})` : ""}`, c.antes && `${c.antes} de jogo antes de ${dia || "a data do Planilhar"}`, c.semPlanilha && `${c.semPlanilha} sem planilha em ${moeda} marcada para planilhar (Configurações → Planilhas)`, c.outraMoeda && `${c.outraMoeda} em outra moeda (a casa está em ${moeda})`, c.semLeitor && `${c.semLeitor} fora: a casa ainda não tem leitor completo`, c.fora && `${c.fora} fora da lista (veja "Fora da lista")`, c.perguntas && `${c.perguntas} esperando a sua resposta (É a mesma / É outra)`, c.respondidas && `${c.respondidas} que você respondeu "É a mesma"`, c.repetidas && `${c.repetidas} repetida(s) em outra conta desta casa (contei uma vez)`].filter(Boolean);
+    const lidas = s(c.recebidas, "aposta lida", "apostas lidas") + (periodo.get(c.casa) ?? "");
+    const texto = !c.recebidas ? "nenhuma aposta lida" : c.jaNaPlanilha === c.recebidas ? `${lidas}, todas já na planilha${jaEm ? ` (${jaEm})` : ""}` : `${lidas}: ${partes.join(" · ") || "nenhuma nova"}`;
+    out.push({ casa: c.casa, texto: `${c.casa}: ${texto}.` });
+  }
+  const vistas = /* @__PURE__ */ new Set();
+  for (const g of grupos ?? []) {
+    const np = Array.isArray(g?.paraPlanilhar) ? g.paraPlanilhar.length : 0;
+    const na = Array.isArray(g?.apostas) ? g.apostas.length : 0;
+    if (!g?.casaId) {
+      if (np || na) out.push({ casa: g?.host ?? "?", texto: `Página de ${g?.host ?? "uma casa"} lida (${s(np || na, "aposta", "apostas")}), mas não está ligada a nenhuma casa: na janela da extensão, nessa página, escolha a casa dela.` });
+      continue;
+    }
+    vistas.add(g.casaId);
+    const nome = nomeDe.get(g.casaId);
+    if (!nome || doApp.has(nome)) continue;
+    if (!(LEITORES_PLANILHAR.has(g.leitor) || (g.paginas ?? []).some((p) => LEITORES_PLANILHAR.has(leitorDoSite(p.url))))) continue;
+    const falhou = (g.paginas ?? []).find((p) => p.detalhe)?.detalhe;
+    const texto = np ? `${s(np, "aposta lida", "apostas lidas")}, mas a extensão não reconheceu a casa (arquivada ou apagada?).` : na ? `${s(na, "aposta lida", "apostas lidas")}, nenhuma com os dados do jogo: abra Minhas apostas, logado, e rode de novo.` : falhou ? `Minhas apostas não foi lida (${String(falhou).slice(0, 160)}).` : "nenhuma aposta lida: abra Minhas apostas, logado, salve a página (Adicionar esta página) e rode de novo.";
+    out.push({ casa: nome, texto: `${nome}: ${texto}` });
+  }
+  for (const c of casas ?? []) {
+    if (c.arquivada || vistas.has(c.id) || doApp.has(c.nome) || !LEITORES_PLANILHAR.has(c.leitor)) continue;
+    out.push({ casa: c.nome, texto: `${c.nome}: não foi lida nesta leitura (sem a página Minhas apostas lembrada ou fora do Atualizar).` });
+  }
+  return out;
+}
 export function listaPlanilhador(r, botao) {
   const lidoEm = r?.prostakeLidoEm ? `planilha lida às ${quando(r.prostakeLidoEm).slice(-5)} de ${quando(r.prostakeLidoEm).slice(0, 5)}` : "";
   const avisos = Array.isArray(r?.avisos) ? r.avisos : [];

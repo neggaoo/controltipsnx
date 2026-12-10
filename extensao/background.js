@@ -1,5 +1,5 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, alvoDoPlanilhar, stakeCobreDesde } from "./regras.js";
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -2040,7 +2040,8 @@ async function lerUmaPagina(pagina, aoMudar, ctx = {}, fase = () => {
       return lida;
     };
     const definidoMaisAntigas = async (aba) => {
-      const alvo = await ctx.stakeAlvo?.();
+      const alvoApp = await ctx.stakeAlvo?.();
+      const alvo = ctx.alvoPlanilhar ? alvoDoPlanilhar(alvoApp, ctx.desdePlanilhar) : alvoApp;
       if (!alvo) return;
       const { definidoBuscado: feito } = ctx.soApostas ? {} : await chrome.storage.local.get("definidoBuscado").catch(() => ({}));
       if (feito?.alvo === alvo && feito.v === 2 && Date.now() - feito.em < DEFINIDO_REPETIR_MS) return;
@@ -2431,7 +2432,7 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
     const concorrencia = Math.min(5, Math.max(1, Math.round(Number(opcoes.concorrencia) || CONCORRENCIA)));
     let completas = roobetCompletas === null ? null : Array.isArray(roobetCompletas) ? roobetCompletas : void 0;
     let stakeAlvo;
-    const ctx = { saldosApp: Object.fromEntries((pn.casas ?? []).filter((c) => c?.id && typeof c.saldoAtual === "number").map((c) => [c.id, c.saldoAtual])), soApostas: !!soPlanilhar, urlsDaVez: ler.map((p) => p.url), botao: soPlanilhar?.botao ?? null, direta: opcoes.leituraDireta !== false, casasQuadro: rapidoVez && opcoes.casasSemAba === true && !!chrome.offscreen?.createDocument, txSemAba: opcoes.atualizarSemAba !== false, duelTxQuadro: opcoes.duelTxQuadro === true, desdePlanilhar: desdePlanilhar(opcoes.planilharDesde), stakeAlvo: async () => {
+    const ctx = { saldosApp: Object.fromEntries((pn.casas ?? []).filter((c) => c?.id && typeof c.saldoAtual === "number").map((c) => [c.id, c.saldoAtual])), soApostas: !!soPlanilhar, urlsDaVez: ler.map((p) => p.url), botao: soPlanilhar?.botao ?? null, direta: opcoes.leituraDireta !== false, casasQuadro: rapidoVez && opcoes.casasSemAba === true && !!chrome.offscreen?.createDocument, txSemAba: opcoes.atualizarSemAba !== false, duelTxQuadro: opcoes.duelTxQuadro === true, desdePlanilhar: desdePlanilhar(opcoes.planilharDesde), alvoPlanilhar: soPlanilhar?.botao === "planilhar" && opcoes.planilharHistorico === true, stakeAlvo: async () => {
       if (stakeAlvo === void 0) stakeAlvo = await fetch(`${appUrl}/api/leituras/stake`, { credentials: "include" }).then((r) => r.ok ? r.json() : null).then((j) => alvoDefinido(j)).catch(() => null);
       return stakeAlvo;
     }, completas: async () => {
@@ -2691,11 +2692,12 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
       const pedido = { botao: msg.botao, id: crypto.randomUUID(), em: Date.now() };
       await chrome.storage.session.set({ planilhadorPedido: pedido });
       const { resumoPainel } = await sessaoLote.then(() => LOTE.get("resumoPainel"));
-      const { appUrl, paginas } = await config();
+      const { appUrl, paginas, opcoes } = await config();
       const pn = await painel(appUrl);
+      const cobre = !(pedido.botao === "planilhar" && opcoes.planilharHistorico === true) || stakeCobreDesde(resumoPainel?.paginas, desdePlanilhar(opcoes.planilharDesde));
       const precisa = pn.erro ? [] : [...new Set(paginasParaPlanilhar(escolherPaginas(paginas, pn.casas).ler, pn.casas).map((p) => p.casaId))];
       const lidas = new Set((resumoPainel?.paginas ?? []).map((p) => p?.casaId).filter(Boolean));
-      if (!rodando && !pn.erro && serveAoPlanilhador(resumoPainel) && precisa.every((c) => lidas.has(c))) {
+      if (!rodando && !pn.erro && cobre && serveAoPlanilhador(resumoPainel) && precisa.every((c) => lidas.has(c))) {
         await LOTE.set({ resumoPlanilhador: { ...resumoPainel, planilhador: pedido.id, botao: pedido.botao, reaproveitada: true } });
         return responder({ ok: true, reaproveitada: true });
       }

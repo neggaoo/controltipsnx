@@ -74,7 +74,7 @@ Abra cada endereço **logado** e toque em **Adicionar esta página** (a primeira
 | Roobet | US$ | Uma página só: abra a janela **History** (menu da conta) e adicione a página com ela aberta. A Banca troca as abas sozinha. |
 | P2P (p2p.me) | US$ | A página do saldo e a das ordens (`https://p2p.me/transactions`). |
 
-O **Planilhar** lê a página de apostas: na Stake é a `my-bets`, na Duel é a My Bets (`bt-path=/bets`). Sem ela a casa fica fora do Planilhar e o aviso diz o que falta.
+O **Planilhar** lê a página de apostas: na Stake é a `my-bets`, na Duel é a My Bets (`bt-path=/bets`). Sem ela a casa fica fora do Planilhar e o aviso diz o que falta. Na Stake, o Planilhar volta na lista até a data **Planilhar a partir de**: na primeira vez (ou com uma data antiga) ele pode levar 1 a 2 minutos lendo as páginas da Stake.
 
 ---
 
@@ -121,7 +121,7 @@ De vez em quando: **Configurações → Meus dados → Baixar cópia**. Guarde o
 | A casa fica com erro ou sem saldo no Atualizar | Entre de novo na casa (a sessão expirou) e toque em **Atualizar** outra vez. Se o saldo não aparece nas páginas lembradas, adicione a página da carteira. |
 | "Páginas sem casa" | Você adicionou uma página antes de salvar a casa. Na janela da Banca, em **Páginas sem casa**, vincule a página à casa certa. |
 | A lista de planilhas vem vazia | Entre no ProStake **neste mesmo Chrome** e toque em **Ler minhas planilhas do ProStake** de novo. |
-| Planilhar não mostra nada | Confira em **Configurações → Planilhas** se há planilha marcada **para planilhar**, **na moeda da casa** (US$ para Stake, Duel, 1win, Roobet), e se cada casa tem planilha escolhida. Rode o **Atualizar** antes. |
+| Planilhar não mostra nada | Leia o quadro **Por que não há nada para planilhar**: ele diz casa por casa quantas apostas leu e onde elas estão (já na planilha e em qual, antes da data, sem planilha da moeda, nenhuma aposta lida…). Confira em **Configurações → Planilhas** se há planilha marcada **para planilhar**, **na moeda da casa** (US$ para Stake, Duel, 1win, Roobet), e se cada casa tem planilha escolhida. Rode o **Atualizar** antes. |
 | "O Planilhar não achou página de apostas para ler" | O aviso diz, casa por casa, o que falta. Adicione a página de apostas da tabela "Endereço de cada página" (logado). |
 | A casa leu saldo 0 e nenhuma aposta | Fica "Falta configurar": confira se estava logado na conta certa e toque em **Ler só esta casa**. |
 | O dinheiro não bate na primeira vez | Confira o saldo do banco e a banca base (toque em **Trocar**). |

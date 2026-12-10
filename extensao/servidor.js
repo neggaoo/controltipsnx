@@ -8991,10 +8991,13 @@ function previaPlanilhador(porCasa, linhasPlanilha, planilhaDaCasa2, op) {
   const entradas = [];
   const planilhaPorCasa = /* @__PURE__ */ new Map();
   const avisos = [];
+  const contagem = {};
+  const conta = (nome2) => contagem[nome2] ??= { semLeitor: 0, outraMoeda: 0 };
   for (const { casa, entradas: lista2 } of porCasa) {
     const leitor = casa.leitor ? LEITOR_PLANILHAR[casa.leitor] : void 0;
     if (!leitor) {
       if (lista2.length) avisos.push(`${casa.nome}: casa sem leitor completo, fora do planilhador.`);
+      conta(casa.nome).semLeitor += lista2.length;
       continue;
     }
     const nomePs = `${casa.nome}|${casa.moeda}`;
@@ -9008,6 +9011,7 @@ function previaPlanilhador(porCasa, linhasPlanilha, planilhaDaCasa2, op) {
       entradas.push({ ...e, leitor, casa: casa.nome, moeda: casa.moeda });
     }
     if (outraMoeda) avisos.push(`${casa.nome}: ${outraMoeda} aposta(s) em outra moeda ignorada(s).`);
+    conta(casa.nome).outraMoeda += outraMoeda;
   }
   const chave = (e) => `${casaProstake(e.casa)}|${e.moeda}`;
   const unicas = [...new Map(entradas.map((e) => [`${chave(e)}|${e.id}`, e])).values()];
@@ -9024,7 +9028,7 @@ function previaPlanilhador(porCasa, linhasPlanilha, planilhaDaCasa2, op) {
   const b = corrigirResultados(a.jaNaPlanilha);
   const pendentesAbertas = a.jaNaPlanilha.filter((x) => x.linha.resultado === "PENDENTE" && !x.linha.ajuste && x.entrada.aberta).length;
   const dados = corrigirDados(a.jaNaPlanilha, (e) => planilhaPorCasa.get(`${e.casa}|${e.moeda}`) ?? null);
-  return { ...a, ...b, dados, avisosLinha, pendentesAbertas, avisos };
+  return { ...a, ...b, dados, avisosLinha, pendentesAbertas, avisos, contagem };
 }
 function corrigirDados(jaNaPlanilha, planilhaDe) {
   const out = [];
@@ -9230,6 +9234,43 @@ function apostasForaDaPagina(relatorio, vistos, desde) {
   }
   return out.sort((a, b) => a.data.localeCompare(b.data));
 }
+init_define_process_env();
+function resumoPorCasa(porCasa, p, nomePlanilha2) {
+  const out = /* @__PURE__ */ new Map();
+  for (const { casa, entradas } of porCasa) {
+    const k = `${casa.nome}|${casa.moeda}`;
+    const r = out.get(k) ?? { casa: casa.nome, moeda: casa.moeda, recebidas: 0, novas: 0, jaNaPlanilha: 0, jaEm: [], antes: 0, semPlanilha: 0, fora: 0, perguntas: 0, respondidas: 0, semLeitor: 0, outraMoeda: 0, corrigir: 0, repetidas: 0 };
+    r.recebidas += entradas.length;
+    out.set(k, r);
+  }
+  const de = (x) => out.get(`${x.entrada.casa}|${x.entrada.moeda}`) ?? [...out.values()].find((r) => r.casa === x.entrada.casa);
+  for (const x of p.novas) de(x) && de(x).novas++;
+  for (const x of p.perguntas) de(x) && de(x).perguntas++;
+  for (const x of p.respondidas) de(x) && de(x).respondidas++;
+  for (const x of p.corrigir) de(x) && de(x).corrigir++;
+  for (const x of p.fora) {
+    const r = de(x);
+    if (!r) continue;
+    if (x.motivo === "ANTES_DO_INICIO") r.antes++;
+    else if (x.motivo === "SEM_PLANILHA") r.semPlanilha++;
+    else r.fora++;
+  }
+  for (const x of p.jaNaPlanilha) {
+    const r = de(x);
+    if (!r) continue;
+    r.jaNaPlanilha++;
+    const nome2 = nomePlanilha2(x.linha.planilhaId) ?? "outra planilha";
+    const g = r.jaEm.find((j) => j.planilha === nome2);
+    if (g) g.n++;
+    else r.jaEm.push({ planilha: nome2, n: 1 });
+  }
+  for (const [nome2, c] of Object.entries(p.contagem ?? {})) {
+    const r = [...out.values()].find((x) => x.casa === nome2);
+    if (r) r.semLeitor += c.semLeitor, r.outraMoeda += c.outraMoeda;
+  }
+  for (const r of out.values()) r.repetidas = Math.max(0, r.recebidas - (r.novas + r.jaNaPlanilha + r.antes + r.semPlanilha + r.fora + r.perguntas + r.respondidas + r.semLeitor + r.outraMoeda));
+  return [...out.values()];
+}
 var ErroPlanilhador = class extends Error {
 };
 var TIPO_RESPOSTAS = "planilhar-respostas";
@@ -9369,7 +9410,7 @@ async function previaDoPlanilhador(db, pedidoBruto, desdePadrao2 = PLANILHADOR_D
   const idsNaPrevia = idsVistosNaPrevia(p);
   for (const c of corrigir) idsNaPrevia.add(c.c.entrada.id);
   const foraDaPagina = apostasForaDaPagina((await ultimaLeituraProstake(db).catch(() => null))?.relatorio, idsNaPrevia, desde);
-  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: f.entrada.planilhar ? `${f.entrada.planilhar.times ? f.entrada.planilhar.times.join(" vs ") : f.entrada.planilhar.jogo}, ${f.entrada.planilhar.mercado}: ${f.entrada.planilhar.selecao}` : null, valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}` })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos], foraDaPagina };
+  return { prostakeLidoEm: lidaEm?.toISOString() ?? null, prostakeAntigo: antiga, desde: new Date(desde).toISOString(), planilhas: destinos.map((x) => ({ id: x.id, nome: x.nome, moeda: x.moeda })), novas: p.novas.sort((a, b) => a.linha.betDate.localeCompare(b.linha.betDate)).map((n2) => ({ id: n2.entrada.id, casa: n2.entrada.casa, linha: n2.linha, gravar: corpoAddBet(n2.linha) })), perguntas: [...p.perguntas.map((q) => ({ id: q.entrada.id, casa: q.entrada.casa, texto: q.texto, responder: true })), ...perguntasPlanilha], respondidas: p.respondidas.length, fora: p.fora.filter((f) => f.motivo !== "ANTES_DO_INICIO" && f.motivo !== "SEM_PLANILHA").map((f) => ({ id: f.entrada.id, casa: f.entrada.casa, motivo: f.motivo, texto: f.texto, jogo: f.entrada.planilhar ? `${f.entrada.planilhar.times ? f.entrada.planilhar.times.join(" vs ") : f.entrada.planilhar.jogo}, ${f.entrada.planilhar.mercado}: ${f.entrada.planilhar.selecao}` : null, valor: `${brl(f.entrada.moeda)} ${f.entrada.valor.toFixed(2)}` })), antesDoInicio: antes, jaNaPlanilha: p.jaNaPlanilha.length, corrigir: corrigir.map(({ c, patch: patch2 }) => ({ id: c.entrada.id, casa: c.entrada.casa, linhaId: c.linha.id, planilhaId: c.linha.planilhaId, evento: c.linha.evento, mercado: c.linha.mercado, valor: c.linha.valor, odd: c.odd ?? c.linha.odd, data: c.linha.data, moeda: c.entrada.moeda, result: c.result, profitLoss: c.profitLoss, betAmount: c.betAmount, notes: c.notes, gravar: { id: c.linha.id, patch: patch2 } })), dados: p.dados.map((x) => ({ id: x.entrada.id, casa: x.entrada.casa, linhaId: x.linha.id, planilhaId: x.linha.planilhaId, moeda: x.entrada.moeda, antes: { evento: x.linha.evento, mercado: x.linha.mercado, data: x.linha.data, valor: x.linha.valor, odd: x.linha.odd }, patch: x.patch, gravar: { id: x.linha.id, trava: { event_name: x.linha.evento, market: x.linha.mercado }, patch: x.patch } })), duvidas: [...p.duvidas.map((d) => ({ id: d.entrada.id, casa: d.entrada.casa, motivo: d.motivo, texto: d.texto })), ...semPatch, ...p.avisosLinha], pendentesAbertas: p.pendentesAbertas, ...conferirLista ? { conferirLista } : {}, ...pedidoBruto.conferir ? { conferencia: conferirGravadas(pedidoBruto.conferir, p.jaNaPlanilha, leitura.apostas) } : {}, avisos: [...leitura.avisos, ...avisos, ...p.avisos], foraDaPagina, porCasa: resumoPorCasa(porCasa, p, (id) => lidasSemVip.find((x) => x.id === id)?.nome ?? destinos.find((x) => x.id === id)?.nome ?? null) };
 }
 var dynamic10 = "force-dynamic";
 var maxDuration4 = 60;
