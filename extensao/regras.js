@@ -297,10 +297,26 @@ export function estadoSaldo(url, texto) {
   return "carregando";
 }
 const brl = (n) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export function saldoZeroSuspeito(saldo, anterior) {
+export function saldoZeroSuspeito(saldo, anterior, { confirmado = false, explicado = false, motivo = null } = {}) {
   if (!saldo || saldo.valor !== 0 || !(typeof anterior === "number" && anterior > 0)) return null;
+  if (confirmado || explicado) return null;
   const rs = saldo.moeda === "BRL" ? "R$ " : "";
-  return `saldo lido ${rs}0,00 (antes ${rs}${brl(anterior)}): a página não tinha carregado o saldo, não gravei. Tente de novo`;
+  return `saldo lido ${rs}0,00 (antes ${rs}${brl(anterior)}): ${motivo ?? "a página não tinha carregado o saldo"}, não gravei. Tente de novo`;
+}
+const chavePg = (p) => `${p?.url}§${p?.aba ?? ""}`;
+const esperasDaCasa = (g, paginas) => {
+  const daCasa = new Set((g?.paginas ?? []).map(chavePg));
+  return (Array.isArray(paginas) ? paginas : []).filter((p) => p && daCasa.has(chavePg(p)) && p.saldoEspera).map((p) => p.saldoEspera);
+};
+export function zeroConfirmadoNaTela(g, paginas) {
+  return !!g?.saldo && g.saldo.valor === 0 && esperasDaCasa(g, paginas).some((e) => e.estado === "zero");
+}
+export function zeroExplicavel(g) {
+  return (g?.apostas ?? []).length > 0 || (g?.transacoes ?? []).some((t) => t?.tipo === "SAQUE");
+}
+export function motivoZero(g, paginas) {
+  if (esperasDaCasa(g, paginas).some((e) => e.estado === "carregando")) return "o saldo do topo da página não apareceu (nem depois de recarregar)";
+  return "a página não mostrou o saldo no topo e nenhuma aposta aberta ou saque desta leitura explica a queda";
 }
 export function abasDaCasa(url) {
   return regraDaCasa(url).passos.filter((p) => p.aba).map((p) => p.aba);
@@ -541,6 +557,18 @@ export const ESPERAS_REPETIR = [2e3, 5e3];
 export function repetirLeitura(lidas) {
   const uteis = lidas.filter((l) => !l.soAmostra);
   return uteis.length > 0 && uteis.every((l) => !l.texto) && uteis.some((l) => l.causa === "temporario");
+}
+const RE_NAO_REPETIR = /parada pela janela|sem permiss|entre na conta|sem login|fa[çc]a login|n[ãa]o est[áa] logad/i;
+export function motivoRepetir(lidas, falhou = () => false) {
+  const uteis = (Array.isArray(lidas) ? lidas : []).filter((l) => l && !l.soAmostra);
+  if (!uteis.length) return null;
+  if (uteis.some((l) => l.causa === "permissao" || RE_NAO_REPETIR.test(`${l.problema ?? ""} ${l.aviso ?? ""}`) || pareceSemLogin(l.texto) || l.saldoEspera?.estado === "sem-login")) return null;
+  const vazia = uteis.find((l) => !l.texto);
+  if (vazia) return `${vazia.aba ? `a aba ${vazia.aba}` : "a página"} voltou sem nada${vazia.problema ? ` (${String(vazia.problema).slice(0, 120)})` : ""}`;
+  if (uteis.some((l) => l.saldoEspera?.estado === "carregando")) return "o saldo do topo não apareceu";
+  const naoLida = uteis.find((l) => falhou(l));
+  if (naoLida) return `${naoLida.aba ? `a aba ${naoLida.aba}` : "a página"} não foi reconhecida pelo leitor`;
+  return null;
 }
 export function envioFimDoConfirmar(paginas, confirmadas) {
   const ps = (paginas ?? []).find((p) => p?.fonte === "prostake") ?? null;
@@ -1035,7 +1063,8 @@ export function mancheteResumo(r, { feitos = null } = {}) {
   const falhas = (r?.casas?.lista ?? []).filter((c) => !c.ok);
   for (const c of falhas) {
     const lida = c.texto && c.texto !== "não lida";
-    if (lida && c.casaId) cartoes.push({ tipo: "er", titulo: `${c.nome}: uma página não foi lida`, detalhe: `${c.motivo ? `${String(c.motivo).replace(/.?$/, ".")} ` : ""}As apostas com resultado desta casa ficaram de fora desta vez.`, botao: { texto: "Ler de novo", acao: "casa", casaId: c.casaId } });
+    if (lida && c.casaId && c.soSaldo) cartoes.push({ tipo: "er", titulo: `${c.nome}: saldo não gravado`, detalhe: `${c.motivo ? `${String(c.motivo).replace(/.?$/, ".")} ` : ""}As apostas desta casa foram lidas.`, botao: { texto: "Ler de novo", acao: "casa", casaId: c.casaId } });
+    else if (lida && c.casaId) cartoes.push({ tipo: "er", titulo: `${c.nome}: uma página não foi lida`, detalhe: `${c.motivo ? `${String(c.motivo).replace(/.?$/, ".")} ` : ""}As apostas com resultado desta casa ficaram de fora desta vez.`, botao: { texto: "Ler de novo", acao: "casa", casaId: c.casaId } });
     else cartoes.push({ tipo: "er", titulo: `${c.nome}: saldo não lido`, detalhe: "Entre na conta e clique em Atualizar de novo.", botao: c.url ? { texto: `Abrir a ${c.nome}`, url: c.url } : null });
   }
   for (const t of r?.erros ?? []) cartoes.push({ tipo: "er", titulo: t, detalhe: "", botao: null });
@@ -1048,11 +1077,11 @@ export function mancheteResumo(r, { feitos = null } = {}) {
   const tipo = cartoes.some((c) => c.tipo === "er") ? "er" : cartoes.length ? "av" : "ok";
   const soCasas = falhas.length > 0 && cartoes.length === falhas.length;
   const parcial = (c) => !!c.casaId && !!c.texto && c.texto !== "não lida";
-  const titulo = !cartoes.length ? "Tudo certo" : soCasas && falhas.length === 1 ? `A ${falhas[0].nome} não foi lida${parcial(falhas[0]) ? " inteira" : ""}` : `${cartoes.length} ${cartoes.length === 1 ? "coisa" : "coisas"} para ver`;
+  const titulo = !cartoes.length ? "Tudo certo" : soCasas && falhas.length === 1 ? falhas[0].soSaldo ? `O saldo da ${falhas[0].nome} não foi gravado` : `A ${falhas[0].nome} não foi lida${parcial(falhas[0]) ? " inteira" : ""}` : `${cartoes.length} ${cartoes.length === 1 ? "coisa" : "coisas"} para ver`;
   let linha;
   if (!cartoes.length) linha = r?.planilha ? "Saldos atualizados. Casas e planilha batem." : "Saldos atualizados.";
   else if (r?.lucro?.incompleta) linha = "Leitura incompleta: rode o Atualizar de novo. O lucro não foi conferido com casa não lida.";
-  else if (soCasas) linha = falhas.length === 1 ? parcial(falhas[0]) ? `As outras casas foram atualizadas. Na ${falhas[0].nome}, o saldo foi lido, mas uma página falhou.` : `As outras casas foram atualizadas. A ${falhas[0].nome} ficou com o saldo da leitura anterior.` : "As outras casas foram atualizadas; estas ficaram com o saldo da leitura anterior.";
+  else if (soCasas) linha = falhas.length === 1 ? falhas[0].soSaldo ? `As outras casas foram atualizadas. Na ${falhas[0].nome}, as páginas foram lidas, mas o saldo não foi gravado.` : parcial(falhas[0]) ? `As outras casas foram atualizadas. Na ${falhas[0].nome}, o saldo foi lido, mas uma página falhou.` : `As outras casas foram atualizadas. A ${falhas[0].nome} ficou com o saldo da leitura anterior.` : "As outras casas foram atualizadas; estas ficaram com o saldo da leitura anterior.";
   else if (tipo === "av") linha = "Saldos atualizados. A planilha precisa de você.";
   else linha = falhas.length ? "Algumas casas não foram lidas." : "Saldos atualizados, mas algo não bateu.";
   return { tipo, titulo, linha, cartoes };

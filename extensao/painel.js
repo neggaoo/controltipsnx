@@ -1,6 +1,6 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
-import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
+import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, zeroConfirmadoNaTela, zeroExplicavel, motivoZero, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
 import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, casasLidasPlan, textoCasaLida, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
@@ -230,14 +230,16 @@ function processar() {
     if (!g.casaId) continue;
     const chave = g.chave;
     if ((g.leitor !== "universal" || g.saldoInicial) && g.saldo && !st.saldo[chave]) {
-      const zero = saldoZeroSuspeito(g.saldo, casaDe(g)?.saldoAtual);
+      const pgsLote = st.resumo?.paginas ?? [];
+      const confirmado = zeroConfirmadoNaTela(g, pgsLote);
+      const zero = saldoZeroSuspeito(g.saldo, casaDe(g)?.saldoAtual, { confirmado, explicado: zeroExplicavel(g), motivo: motivoZero(g, pgsLote) });
       if (antiga) st.saldo[chave] = { status: "antiga" };
       else if (zero) st.saldo[chave] = { status: "erro", erro: zero };
       else {
         const inicial = g.saldoInicial ? { inicial: true } : {};
         st.saldo[chave] = { status: "gravando", ...inicial };
         const lote = st.resumo.lote;
-        postar("/api/leituras", { casaId: g.casaId, leitor: g.leitor, saldo: g.saldo, automatico: true, apostasDaRodada: g.apostas, ...g.conta ? { conta: g.conta } : {} }).then((r) => ({ status: r.saldo?.suspeita ? "suspeita" : "gravado", anterior: r.saldo?.anterior, novo: r.saldo?.novo, ...inicial }), (e) => ({ status: "erro", erro: e.message, ...inicial })).then((v) => {
+        postar("/api/leituras", { casaId: g.casaId, leitor: g.leitor, saldo: g.saldo, automatico: true, ...confirmado ? { saldoConfirmado: true } : {}, apostasDaRodada: g.apostas, ...g.conta ? { conta: g.conta } : {} }).then((r) => ({ status: r.saldo?.suspeita ? "suspeita" : "gravado", anterior: r.saldo?.anterior, novo: r.saldo?.novo, ...inicial }), (e) => ({ status: "erro", erro: e.message, ...inicial })).then((v) => {
           if (st.resumo?.lote !== lote) return;
           st.saldo[chave] = v;
           salvarEstado();
@@ -956,7 +958,7 @@ function entradaRelatorio() {
   const casas = st.grupos.filter((g) => g.casaId && casaDe(g)).map((g) => {
     const ok = !!g.saldo && (g.leitor !== "universal" || g.saldoInicial) && g.paginas.every((p) => p.ok) && !["erro", "suspeita"].includes(st.saldo[g.chave]?.status);
     const ruim = g.paginas.find((p) => !p.ok);
-    return { nome: casaDe(g).nome, texto: g.saldo ? moeda(g.saldo.valor, g.saldo.moeda) : "não lida", ok, url: g.paginas?.[0]?.url ?? null, casaId: g.casaId, motivo: ruim?.detalhe ?? null };
+    return { nome: casaDe(g).nome, texto: g.saldo ? moeda(g.saldo.valor, g.saldo.moeda) : "não lida", ok, url: g.paginas?.[0]?.url ?? null, casaId: g.casaId, motivo: ruim ? ruim.detalhe ?? null : st.saldo[g.chave]?.erro ?? (st.saldo[g.chave]?.status === "suspeita" ? "saldo muito diferente do anterior: confirme" : g.leitor === "universal" && !g.saldoInicial ? "casa sem leitor completo: o saldo é escolhido à mão no resumo" : null), ...ruim || ok ? {} : { soSaldo: true } };
   });
   const erros = (st.final ?? []).filter((f) => f.erro && !/^(ProStake|Dinheiro do mês)/.test(f.casa)).map((f) => `${f.casa}: ${f.texto}`);
   return { relatorio: st.relFinal, casas, erros, desde: st.desdePl ?? null, ignoradas: st.ign ?? null };
@@ -1313,7 +1315,7 @@ function linhaCasa(g, porCasa) {
   const nomes = { ok: "ok", confira: "confira", falhou: "falhou", andamento: "em andamento", nova: "casa nova" };
   const dif = l.antes != null && l.agora != null ? Math.round((l.agora - l.antes) * 100) / 100 : null;
   const quad = (rot, txt, cls = "") => el("div", { class: `q ${cls}` }, el("small", { text: rot }), el("b", { text: txt }));
-  return el("div", { class: `casa ${l.icone}`, "data-casa": g.casaId, "data-icone": l.icone }, el("div", { class: "l1 q-casa" }, el("span", { class: "nome" }, el("span", { class: `st ${l.icone}`, text: ICONE[l.icone], title: nomes[l.icone] }), el("b", { text: casa.nome })), el("div", { class: "q3" }, quad("Antes", l.antes == null ? "—" : moeda(l.antes, m), "antes"), quad("Agora", l.agora == null ? l.icone === "falhou" ? "não lida" : "—" : moeda(l.agora, m), `saldo ${l.agora == null ? l.icone === "falhou" ? "erro-t" : "mut" : "agora"}`), quad("Diferença", dif == null ? "—" : dif === 0 ? "igual" : `${dif > 0 ? "+" : "−"}${moeda(Math.abs(dif), m)}`, dif == null || dif === 0 ? "mut" : dif > 0 ? "pos" : "neg"))), l.frase ? el("div", { class: `frase ${l.icone}` }, l.frase, "") : null, g.leitor === "universal" && g.candidatos.length ? escolherSaldo(g, casa) : null, l.icone === "nova" ? el("ul", { class: "nova-falta" }, ...checklistCasaNova(g, casa).map((t) => el("li", { text: t }))) : null, el("details", { class: "det", "data-k": `det:${g.chave}`, open: abertosUi.has(`det:${g.chave}`) }, el("summary", { text: "Detalhes técnicos" }), el("ul", {}, ...l.detalhes.map((d) => el("li", { text: d }))), el("button", { class: "lk", text: "Baixar amostra anônima", onclick: () => baixarAmostra(g) })));
+  return el("div", { class: `casa ${l.icone}`, "data-casa": g.casaId, "data-icone": l.icone }, el("div", { class: "l1 q-casa" }, el("span", { class: "nome" }, el("span", { class: `st ${l.icone}`, text: ICONE[l.icone], title: nomes[l.icone] }), el("b", { text: casa.nome })), el("div", { class: "q3" }, quad("Antes", l.antes == null ? "—" : moeda(l.antes, m), "antes"), quad("Agora", l.agora == null ? l.icone === "falhou" ? "não lida" : "—" : moeda(l.agora, m), `saldo ${l.agora == null ? l.icone === "falhou" ? "erro-t" : "mut" : "agora"}`), quad("Diferença", dif == null ? "—" : dif === 0 ? "igual" : `${dif > 0 ? "+" : "−"}${moeda(Math.abs(dif), m)}`, dif == null || dif === 0 ? "mut" : dif > 0 ? "pos" : "neg"))), l.frase ? el("div", { class: `frase ${l.icone}` }, l.frase, "") : null, g.leitor === "universal" && g.candidatos.length ? escolherSaldo(g, casa) : null, l.icone === "nova" ? el("ul", { class: "nova-falta" }, ...checklistCasaNova(g, casa).map((t) => el("li", { text: t }))) : null, el("div", { class: "amostra-l" }, el("button", { class: "lk amostra", text: "Baixar amostra anônima", title: "Salva na pasta Downloads um texto da página sem dados pessoais, para o Claude conferir a leitura", onclick: () => baixarAmostra(g) })), el("details", { class: "det", "data-k": `det:${g.chave}`, open: abertosUi.has(`det:${g.chave}`) }, el("summary", { text: "Detalhes técnicos" }), el("ul", {}, ...l.detalhes.map((d) => el("li", { text: d })))));
 }
 function checklistCasaNova(g, casa) {
   const lembradas = (st.lembradas ?? []).filter((p) => p.casaId === casa.id);

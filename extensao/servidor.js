@@ -4707,10 +4707,14 @@ function criarServicoMovimentacoes({ db, cotacaoAtual, bancoAutomatico: bancoAut
     if (c == null) throw new ErroMovimentacao(503, "Cotação do dólar indisponível. Informe a cotação manualmente.");
     return c;
   }
-  async function aplicar(tx, casa, ef, tipo, movimentacaoId, observacao, usuarioId) {
-    const atualizada = await tx.casa.update({ where: { id: casa.id }, data: { saldoAtual: { increment: ef.saldo } }, select: { saldoAtual: true } });
-    const valorNovo = atualizada.saldoAtual;
-    await tx.historico.create({ data: { casaId: casa.id, valorAnterior: valorNovo.minus(ef.saldo), valorNovo, diferenca: ef.saldo, tipo, observacao, movimentacaoId, usuarioId: usuarioId ?? null } });
+  async function aplicar(tx, casa, ef, tipo, movimentacaoId, observacao, usuarioId, op = {}) {
+    const atual = new Prisma.Decimal(String((await tx.casa.findUniqueOrThrow({ where: { id: casa.id }, select: { saldoAtual: true } })).saldoAtual));
+    const somado = atual.plus(ef.saldo);
+    const cortou = op.pararEmZero === true && somado.isNegative();
+    const valorNovo = cortou ? new Prisma.Decimal(0) : somado;
+    const diferenca = valorNovo.minus(atual);
+    await tx.casa.update({ where: { id: casa.id }, data: { saldoAtual: valorNovo } });
+    await tx.historico.create({ data: { casaId: casa.id, valorAnterior: atual, valorNovo, diferenca, tipo, observacao: cortou ? `${observacao} (parou em 0: o saldo da extensão era menor)` : observacao, movimentacaoId, usuarioId: usuarioId ?? null } });
     if (ef.banco !== 0 && bancoAutomatico2()) {
       await tx.configuracao.upsert({ where: { id: "singleton" }, create: { id: "singleton", saldoBanco: ef.banco }, update: { saldoBanco: { increment: ef.banco } } });
     }
@@ -7463,7 +7467,7 @@ var apostaZ = external_exports.object({ idExterno: external_exports.string().tri
 function inicioDoDiaBrasilia(d) {
   return new Date(Math.floor((d.getTime() - TRES_HORAS) / DIA) * DIA + TRES_HORAS);
 }
-var leituraSchema = external_exports.object({ casaId: external_exports.string().min(1), leitor: external_exports.string().trim().min(1).max(60), saldo: external_exports.object({ valor: external_exports.number().finite().nonnegative(), moeda: external_exports.enum(["BRL", "USD"]) }).strip().optional().nullable(), transacoes: external_exports.array(transacaoZ).max(500).default([]), apostas: external_exports.array(apostaZ).max(500).default([]), automatico: external_exports.boolean().optional(), conta: external_exports.string().regex(RE_CONTA).optional(), apostasDaRodada: external_exports.array(apostaZ).max(500).default([]), abertasNaCasa: external_exports.object({ leitor: external_exports.string().trim().min(1).max(60), em: external_exports.coerce.date(), apostas: external_exports.array(external_exports.object({ idExterno: external_exports.string().min(1).max(200).optional(), descricao: external_exports.string().max(300).optional(), valor: external_exports.number().finite().nonnegative(), odd: external_exports.number().finite().nullable().optional(), data: external_exports.coerce.date() }).strip()).max(500) }).strip().optional(), todasNaCasa: external_exports.object({ leitor: external_exports.string().trim().min(1).max(60), em: external_exports.coerce.date(), desde: external_exports.coerce.date().nullable(), tabelaDesde: external_exports.coerce.date(), cartoes: external_exports.array(external_exports.object({ idExterno: external_exports.string().regex(/^duel:ticket:\d{5,25}$/), descricao: external_exports.string().max(300).optional(), valor: external_exports.number().finite().positive(), odd: external_exports.number().finite().nullable().optional(), data: external_exports.coerce.date(), aberta: external_exports.boolean(), resultado: external_exports.enum(["GREEN", "RED", "VOID", "CASHOUT"]).optional(), retorno: external_exports.number().finite().nonnegative().optional(), inicioJogo: external_exports.coerce.date().optional() }).strip()).max(500) }).strip().optional(), escolhas: external_exports.array(external_exports.object({ idExterno: external_exports.string().min(1).max(200), incluir: external_exports.boolean().optional(), aberta: external_exports.boolean().optional() }).strip()).max(500).default([]) }).strip();
+var leituraSchema = external_exports.object({ casaId: external_exports.string().min(1), leitor: external_exports.string().trim().min(1).max(60), saldo: external_exports.object({ valor: external_exports.number().finite().nonnegative(), moeda: external_exports.enum(["BRL", "USD"]) }).strip().optional().nullable(), transacoes: external_exports.array(transacaoZ).max(500).default([]), apostas: external_exports.array(apostaZ).max(500).default([]), automatico: external_exports.boolean().optional(), saldoConfirmado: external_exports.boolean().optional(), conta: external_exports.string().regex(RE_CONTA).optional(), apostasDaRodada: external_exports.array(apostaZ).max(500).default([]), abertasNaCasa: external_exports.object({ leitor: external_exports.string().trim().min(1).max(60), em: external_exports.coerce.date(), apostas: external_exports.array(external_exports.object({ idExterno: external_exports.string().min(1).max(200).optional(), descricao: external_exports.string().max(300).optional(), valor: external_exports.number().finite().nonnegative(), odd: external_exports.number().finite().nullable().optional(), data: external_exports.coerce.date() }).strip()).max(500) }).strip().optional(), todasNaCasa: external_exports.object({ leitor: external_exports.string().trim().min(1).max(60), em: external_exports.coerce.date(), desde: external_exports.coerce.date().nullable(), tabelaDesde: external_exports.coerce.date(), cartoes: external_exports.array(external_exports.object({ idExterno: external_exports.string().regex(/^duel:ticket:\d{5,25}$/), descricao: external_exports.string().max(300).optional(), valor: external_exports.number().finite().positive(), odd: external_exports.number().finite().nullable().optional(), data: external_exports.coerce.date(), aberta: external_exports.boolean(), resultado: external_exports.enum(["GREEN", "RED", "VOID", "CASHOUT"]).optional(), retorno: external_exports.number().finite().nonnegative().optional(), inicioJogo: external_exports.coerce.date().optional() }).strip()).max(500) }).strip().optional(), escolhas: external_exports.array(external_exports.object({ idExterno: external_exports.string().min(1).max(200), incluir: external_exports.boolean().optional(), aberta: external_exports.boolean().optional() }).strip()).max(500).default([]) }).strip();
 var aprovarSchema = external_exports.object({ itens: external_exports.array(external_exports.object({ id: external_exports.string().min(1), destino: external_exports.string().min(1), valorBrl: external_exports.number().finite().positive().optional().nullable(), cotacao: external_exports.number().positive().optional().nullable() }).strict()).min(1).max(200) }).strict();
 var CAMPOS_DE_TEXTO = /* @__PURE__ */ new Set(["texto", "bruto", "html"]);
 function recusarTextoDaPagina(v, prof = 0) {
@@ -7557,6 +7561,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
     const ini = await tx.movimentacao.findFirst({ where: { casaId: casa.id, tipo: "SALDO_INICIAL" }, orderBy: { data: "asc" }, select: { data: true } });
     return ini?.data ?? /* @__PURE__ */ new Date(0);
   }
+  const aplicarLeitura = (...a) => svc.aplicar(a[0], a[1], a[2], a[3], a[4], a[5], a[6], { pararEmZero: true });
   async function processar(tx, d, gravar, usuarioId, cotacao = null, efeitoApostasDaRodada = 0) {
     const casaLinha = (await svc.bloquearCasas(tx, [d.casaId])).get(d.casaId);
     const casa = await tx.casa.findUniqueOrThrow({ where: { id: d.casaId } });
@@ -7645,7 +7650,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
           const brlTxt = brl.toFixed(2).replace(".", ",");
           const mov = await tx.movimentacao.create({ data: { casaId: casa.id, tipo: t.tipo, valor: valor2, data: t.data, cotacao: new Prisma.Decimal(brl / valor2).toDecimalPlaces(6, Prisma.Decimal.ROUND_HALF_UP), atualizaBanco: true, aplicaNoSaldo: !jaNoSaldo, idExterno: t.idExterno, descricao: `${compra ? "Compra" : "Venda"} de dólar — P2P ID ${numId} (US$ ${valor2} por R$ ${brlTxt})`, ...compra ? {} : { statusSaque: "RECEBIDO", recebidoEm: t.data, valorRecebidoBrl: brl } } });
           const motivoP2P = `${compra ? "Compra" : "Venda"} na P2P (leitura)`;
-          if (!jaNoSaldo) await svc.aplicar(tx, casaLinha, efeitoMovimentacao(paraMov(mov), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, motivoP2P, usuarioId);
+          if (!jaNoSaldo) await aplicarLeitura(tx, casaLinha, efeitoMovimentacao(paraMov(mov), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, motivoP2P, usuarioId);
           else if (!jaNoAnterior) ordensP2PNoSaldoLido.push({ mov, motivo: motivoP2P });
           await tx.itemLeitura.create({ data: { casaId: casa.id, idExterno: t.idExterno, tipo: t.tipo, valor: valor2, moeda: t.moeda, data: t.data, statusCasa: t.statusCasa, concluidoEm: t.data, estado: "APROVADO", movimentacaoId: mov.id } });
         }
@@ -7827,7 +7832,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
       const k = naoGravadas.indexOf(res);
       if (k >= 0) naoGravadas.splice(k, 1);
       else if (gravar) await tx.movimentacao.delete({ where: { id: res.id } });
-      if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", m.id, "RESULTADO desfeito (Duel: está na My Bets → Open)", usuarioId);
+      if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", m.id, "RESULTADO desfeito (Duel: está na My Bets → Open)", usuarioId);
     };
     const ra = { novas: 0, resultados: 0, jaLancadas: 0, antesDoCorte: 0, deixadasDeFora: 0, confira: 0 };
     const retratoA1 = d.abertasNaCasa && d.abertasNaCasa.leitor === d.leitor && REGRAS_SUMIDA[d.leitor] ? d.abertasNaCasa : null;
@@ -8085,7 +8090,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
       } else {
         apostaMov = novaLinha({ tipo: "APOSTA", valor: dec(valor2), odd: dec(a.odd, 3), data: a.data, cotacao: dec(cotacao, 6), aplicaNoSaldo, idExterno: a.idExterno, descricao: `Colar página — ${a.descricao}`, ...fechadaAConferir ? { fechadaSemResultadoEm: agora } : {} });
         const ef = efeitoMovimentacao(paraMov(apostaMov), { moeda: casa.moeda });
-        if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", apostaMov.id, "APOSTA criada (Colar página)", usuarioId);
+        if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", apostaMov.id, "APOSTA criada (Colar página)", usuarioId);
       }
       if (acao === "COMPLETAR") {
         const apAntiga = paraMov(apostaMov);
@@ -8097,7 +8102,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
         if (resAntiga && a.situacao === "ENCERRADA") resNova = await atualizarLinha(resAntiga.id, { resultado: a.resultado ?? null, valor: dec(retorno), ...completarHora(resAntiga, a) ?? {} });
         else if (a.situacao === "ENCERRADA") resNova = novaLinha({ tipo: "RESULTADO", valor: dec(retorno), data: a.data, cotacao: dec(cotacao, 6), aplicaNoSaldo, apostaId: apNova.id, ...horaDaLeitura(a), resultado: a.resultado ?? null, descricao: "Colar página" });
         const ef = somarEfeitos([desfazer(efeitoApostaComResultado(apAntiga, resAntiga ? paraMov(resAntiga) : null, ctx)), efeitoApostaComResultado(paraMov(apNova), resNova ? paraMov(resNova) : resAntiga ? paraMov(resAntiga) : null, ctx)]);
-        if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", apNova.id, "APOSTA completada (Roobet, Bet Id)", usuarioId);
+        if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", apNova.id, "APOSTA completada (Roobet, Bet Id)", usuarioId);
       }
       if (acao === "REABRIR") await reabrir(apostaMov);
       if (acao === "CORRIGIR_RESULTADO") {
@@ -8105,12 +8110,12 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
         const nova = await atualizarLinha(antiga.id, { resultado: a.resultado ?? null, valor: dec(retorno), descricao: "Colar página (corrigido: o Duel pagou)", ...completarHora(antiga, a) ?? {} });
         const ap = paraMov(apostaMov);
         const ef = diferencaEdicao(paraMov(antiga), paraMov(nova), { moeda: casa.moeda }, ap, ap);
-        if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", nova.id, "RESULTADO corrigido (Colar página)", usuarioId);
+        if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", nova.id, "RESULTADO corrigido (Colar página)", usuarioId);
       }
       if (acao === "RESULTADO" || acao === "APOSTA_E_RESULTADO") {
         const resMov = novaLinha({ tipo: "RESULTADO", valor: dec(retorno), data: a.data, cotacao: dec(cotacao, 6), aplicaNoSaldo, apostaId: apostaMov.id, ...horaDaLeitura(a), resultado: a.resultado ?? null, descricao: "Colar página" });
         const ef = efeitoMovimentacao(paraMov(resMov), { moeda: casa.moeda }, paraMov(apostaMov));
-        if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", resMov.id, "RESULTADO criado (Colar página)", usuarioId);
+        if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", resMov.id, "RESULTADO criado (Colar página)", usuarioId);
       }
     }
     await gravarAcumuladas();
@@ -8156,7 +8161,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
             const res = novaLinha({ tipo: "RESULTADO", valor: dec(c.retorno), data: m.data, cotacao: dec(cotacao, 6), aplicaNoSaldo, apostaId: m.id, ...horaDaLeitura({ inicioJogo: c.inicioJogo ?? null }), resultado: c.resultado, descricao: "Colar página (My Bets → All)" });
             await guardarTicket(m, c.idExterno);
             const ef = efeitoMovimentacao(paraMov(res), ctxCasa, paraMov(m));
-            if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", res.id, "RESULTADO criado (My Bets → All)", usuarioId);
+            if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", res.id, "RESULTADO criado (My Bets → All)", usuarioId);
           }
           continue;
         }
@@ -8231,7 +8236,7 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
           if (incluir) {
             const nova = novaLinha({ tipo: "APOSTA", valor: dec(valorX), odd: dec(x.odd ?? null, 3), data: x.data, cotacao: dec(cotacao, 6), aplicaNoSaldo, idExterno: x.idExterno, descricao: `Colar página — ${descX} · Ticket ID ${tk}` });
             const ef = efeitoMovimentacao(paraMov(nova), ctxCasa);
-            if (ef.saldo !== 0) await svc.aplicar(tx, casaLinha, ef, "MOVIMENTACAO", nova.id, "APOSTA criada (My Bets → Open)", usuarioId);
+            if (ef.saldo !== 0) await aplicarLeitura(tx, casaLinha, ef, "MOVIMENTACAO", nova.id, "APOSTA criada (My Bets → Open)", usuarioId);
           }
           continue;
         }
@@ -8249,10 +8254,12 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
       const efeitoTx = arred(itens.filter((i) => i.situacao === "nova" || i.situacao === "pendente na casa" && i.tipo === "SAQUE").reduce((s2, i) => s2 + (i.tipo === "SAQUE" ? -i.valor : i.tipo === "DEPOSITO" && i.statusCasa === "CONCLUIDO" ? i.valor : 0), 0));
       const suspeitaDe = (base2) => leituraSuspeita(Math.max(0, arred(base2)), novo);
       const suspeitaComTx = (base2) => arred(base2) <= 0 || leituraSuspeita(arred(base2), novo);
-      if (d.automatico && suspeitaDe(anterior) && suspeitaDe(anterior + efeitoApostasDaRodada) && suspeitaComTx(anterior + efeitoApostasDaRodada + efeitoTx)) saldo.suspeita = true;
+      const sobraPequena = (base2) => novo === 0 && arred(base2) >= -0.01 && arred(base2) <= Math.max(1, anterior * 0.05);
+      const zeroExplicado = novo === 0 && (d.saldoConfirmado === true || sobraPequena(anterior + efeitoApostasDaRodada) || sobraPequena(anterior + efeitoApostasDaRodada + efeitoTx));
+      if (d.automatico && !zeroExplicado && suspeitaDe(anterior) && suspeitaDe(anterior + efeitoApostasDaRodada) && suspeitaComTx(anterior + efeitoApostasDaRodada + efeitoTx)) saldo.suspeita = true;
       if (gravar && saldo.suspeita) for (const { mov, motivo } of ordensP2PNoSaldoLido) {
         const aplicada = await tx.movimentacao.update({ where: { id: mov.id }, data: { aplicaNoSaldo: true } });
-        await svc.aplicar(tx, casaLinha, efeitoMovimentacao(paraMov(aplicada), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, motivo, usuarioId);
+        await aplicarLeitura(tx, casaLinha, efeitoMovimentacao(paraMov(aplicada), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, motivo, usuarioId);
       }
       if (gravar && !saldo.suspeita) {
         await tx.casa.update({ where: { id: casa.id }, data: { saldoAtual: novo, ultimaAtualizacao: agora, ultimaLeituraSaldoEm: agora } });
@@ -8416,12 +8423,12 @@ function criarServicoLeituras({ db, svc, escolherOrigem: escolherOrigem2 = escol
         }
         const mov = await tx.movimentacao.create({ data: { casaId: casa.id, tipo: item.tipo, valor: valor2, data: item.data, cotacao, atualizaBanco: true, aplicaNoSaldo: !jaNoSaldo, idExterno: item.idExterno, descricao: "Colar página", ...item.tipo === "SAQUE" ? { statusSaque: "SOLICITADO" } : {} } });
         const ef = efeitoMovimentacao(paraMov(mov), { moeda: casa.moeda });
-        await svc.aplicar(tx, casa, ef, "MOVIMENTACAO", mov.id, `${item.tipo} aprovado (Colar página)`, usuarioId);
+        await aplicarLeitura(tx, casa, ef, "MOVIMENTACAO", mov.id, `${item.tipo} aprovado (Colar página)`, usuarioId);
         movimentacaoId = mov.id;
       } else if (auto && casas.get(pedido.destino) && pedido.destino !== casa.id && ordemCarteira(casas.get(pedido.destino).nome) != null) {
         const cotacao = casa.moeda === "USD" ? pedido.cotacao ?? cotacaoAtual : null;
         const mov = await tx.movimentacao.create({ data: { casaId: casa.id, tipo: item.tipo === "DEPOSITO" ? "TRANSF_ENTRADA" : "TRANSF_SAIDA", valor: valor2, data: item.data, cotacao, aplicaNoSaldo: !jaNoSaldo, idExterno: item.idExterno, descricao: "Colar página" } });
-        await svc.aplicar(tx, casa, efeitoMovimentacao(paraMov(mov), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, item.tipo === "DEPOSITO" ? "Recebido de carteira" : "Enviado para carteira", usuarioId);
+        await aplicarLeitura(tx, casa, efeitoMovimentacao(paraMov(mov), { moeda: casa.moeda }), "MOVIMENTACAO", mov.id, item.tipo === "DEPOSITO" ? "Recebido de carteira" : "Enviado para carteira", usuarioId);
         movimentacaoId = mov.id;
       } else {
         const outra = casas.get(pedido.destino);

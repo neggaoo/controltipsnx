@@ -1,5 +1,13 @@
 import "./fundo.js";
-import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, caudaBetby, caudaDefinido, itensDefinido, guardaDefinido, alvoDoPlanilhar, stakeCobreDesde, CONFIG_CHAVES, copiaDaConfig, copiaConfigLigada, juntarRestauro, permissoesFaltando } from "./regras.js";
+import { fatiasIds, casasParaExtensao, ehPerfilExtra, normPerfil, AVISO_PERFIL_EXTRA, trocarVersao, textoVersaoNova, APP_PADRAO, criarJanelaMinimizada, manterMinimizada, passosDaVez, aplicarVirada, etapasProvaCasas, textoProvaCasas, vereditoProvaCasa, PAUSA_DIRETA_STAKE_MS, PAUSA_DIRETA_MS, STATUS_BETBY, decidirFalhaDireta, passouDoCorte, corteProstake, ehMyBetsDuel, desdePlanilhar, juntarApostasProstake, paginasParaPlanilhar, faltaParaPlanilhar, faltaParcialPlanilhar, passosSoApostas, serveAoPlanilhador, juntarRedeProstake, recortarProstake, desdesDosFiltros, planilhasDoRecorte, DEFINIDO_REPETIR_MS, ESPERAS_REPETIR, esperaRede, AVISO_REDE_NAO_CHEGOU, AVISO_TRANSACOES_NAO_CHEGARAM, avisoSemLogin, OPCOES_PADRAO, PROIBIDO, causaDoErro, decidirDefinido, alvoDefinido, ativasStake, somarFaltaram, repetirLeitura, motivoRepetir, escolherPaginas, resumoDefinido, limparDuplicadas, planejarLeitura, prontoDaCasa, pularDetalhe, regraDaCasa, vincularPaginas, amostraAntes, leitorDoSite, sitesDaPagina, estadoSaldo, ordemDeComeco, etapasDasFases, nomeDaFase, limitesEsperaSaldo, juntarCacheDetalhes, cacheDaCasa, caudaBetby, caudaDefinido, itensDefinido, guardaDefinido, alvoDoPlanilhar, stakeCobreDesde, CONFIG_CHAVES, copiaDaConfig, copiaConfigLigada, juntarRestauro, permissoesFaltando } from "./regras.js";
+import { agruparPaginas } from "./leitores.js";
+const paginaNaoLida = (l) => {
+  try {
+    return !!l?.texto && agruparPaginas([{ ...l, lidaEm: l.lidaEm ?? (/* @__PURE__ */ new Date()).toISOString() }], [], {}).some((g) => g.paginas.some((x) => !x.ok));
+  } catch {
+    return false;
+  }
+};
 const ESPERA_MAX = 12e3;
 const ESPERA_QUADRO_VISIVEL = 2e4;
 const CONCORRENCIA = 3;
@@ -1895,9 +1903,10 @@ async function esperarSaldo(tabId, url, anterior = null) {
       e = estadoSaldo(url, await texto());
       if (e === "ok" || e === "sem-login") return e;
       zeroDesde = e === "zero" ? zeroDesde || Date.now() : 0;
-      if (zeroDesde && Date.now() - zeroDesde >= zeroMs || Date.now() >= fim) return e;
+      if (zeroDesde && Date.now() - zeroDesde >= zeroMs) return e;
+      if (Date.now() >= fim) return e === "zero" ? "carregando" : e;
     }
-    return e;
+    return e === "zero" ? "carregando" : e;
   };
   let estado = await janela();
   let recarregou = false;
@@ -2671,6 +2680,23 @@ async function atualizarTudo(appTabIdPedido, { pular = [], roobetCompletas, soCa
           lidas2 = await lerUmaPagina(p, aoMudar, ctx, fase);
           if (!repetirLeitura(lidas2)) for (const l of lidas2) l.aviso = [l.aviso, `lida na ${r + 2}ª tentativa (antes: navegador ocupado)`].filter(Boolean).join(" | ");
         }
+        const motivos = [];
+        for (let r = 0; r < ESPERAS_REPETIR.length && !parar; r++) {
+          const m = motivoRepetir(lidas2, r === 0 ? paginaNaoLida : () => false);
+          if (!m) break;
+          motivos.push(m);
+          aoMudar(`${nomeDe(p)}: ${m}, lendo de novo (${r + 2}ª vez)`);
+          await dormir(ESPERAS_REPETIR[r]);
+          if (parar) break;
+          const novas = await lerUmaPagina(p, aoMudar, ctx, fase);
+          const vazias = (ls) => ls.filter((l) => !l.soAmostra && !l.texto).length;
+          if (vazias(novas) <= vazias(lidas2)) lidas2 = novas;
+        }
+        if (motivos.length && !parar) {
+          const ainda = motivoRepetir(lidas2, paginaNaoLida);
+          const nota = ainda ? `falhou ${motivos.length + 1} vezes (${ainda})` : `lida na ${motivos.length + 1}ª tentativa (antes: ${motivos[0]})`;
+          for (const l of lidas2) l.aviso = [l.aviso, nota].filter(Boolean).join(" | ");
+        }
         resultados[i] = p.casaId ? lidas2.map((l) => ({ ...l, casaId: p.casaId })) : lidas2;
         tempos[i] = Math.max(1, Date.now() - t0);
         fasesPorPagina.push({ pagina: nomeDe(p), fases: marcas.map((m, j) => ({ nome: m.nome, ms: (marcas[j + 1]?.t ?? Date.now()) - m.t })) });
@@ -2963,6 +2989,13 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
       responder(false);
     });
     config().then(({ appUrl }) => fetch(`${appUrl}/api/extensao/amostras`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: String(msg.host ?? ""), texto: msg.texto }), signal: AbortSignal.timeout(2e4) })).then((r) => r.ok ? responder(true) : baixar(), baixar);
+    return true;
+  }
+  if (msg?.tipo === "grupo-diagnostico") {
+    if (!sender.url?.startsWith(chrome.runtime.getURL("grupo.html"))) return void responder({ erro: "só a página do grupo envia o diagnóstico" });
+    const corpo = JSON.stringify({ tipo: "corrigir-grupo", dados: msg.dados ?? null });
+    if (corpo.length > 2e6) return void responder({ erro: "diagnóstico grande demais (mais de 2 MB)" });
+    config().then(({ appUrl }) => fetch(`${appUrl}/api/extensao/diagnosticos`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: corpo, signal: AbortSignal.timeout(2e4) })).then(async (r) => r.ok ? responder({ ok: true, ...await r.json().catch(() => ({})) }) : responder({ erro: r.status === 401 ? "a extensão pediu login (entre na extensão neste navegador)" : `a extensão respondeu ${r.status}` })).catch((e) => responder({ erro: `a extensão não respondeu (${String(e?.message ?? e).slice(0, 80)})` }));
     return true;
   }
   if (msg?.tipo === "abrir-resumo") {

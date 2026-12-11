@@ -204,6 +204,7 @@
       .gravado-l .gl.err > span:last-child { color: var(--danger); } .gravado-l .gl.av > span:last-child { color: var(--warn); }
       .gravado { margin: 8px 12px; padding: 8px 10px; border-radius: 10px; font-size: 12px; background: transparent; color: var(--ok); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); }
       .lk { background: none; border: 0; padding: 0; color: var(--mfg); text-decoration: underline; text-underline-offset: 2px; font-size: 12px; }
+      .amostra-l { margin: 6px 0 0 16px; } .lk.amostra { color: var(--primary); font-weight: 600; }
       .rodape { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px; background: linear-gradient(180deg, transparent, var(--bg) 30%); }
       .btn { width: 100%; border: 0; border-radius: 10px; padding: 10px; font-weight: 700; background: var(--primary); color: var(--pfg); }
       .btn:disabled { opacity: .5; cursor: default; }
@@ -228,7 +229,7 @@
       .tab .nome { display: flex; align-items: center; gap: 8px; }
       .tab .st { width: 8px; height: 8px; font-size: 0; }
       .tab .st.ok { background: var(--ok); } .tab .st.confira, .tab .st.andamento { background: var(--warn); } .tab .st.falhou { background: var(--danger); }
-      .casa > .frase, .casa > .det { margin-left: 16px; }
+      .casa > .frase, .casa > .det, .casa > .amostra-l { margin-left: 16px; }
       .tab-man, .man-cab { display: grid; grid-template-columns: minmax(0,1fr) 92px 104px 58px; gap: 8px; align-items: center; }
       .man-cab { padding: 10px 0 8px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); font-weight: 600; text-align: right; } .man-cab span:first-child { text-align: left; }
       .tab-man .inp { width: 100%; text-align: right; background: var(--bg); }
@@ -298,7 +299,7 @@
       .q small { color: var(--faint); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; font-weight: 600; }
       .q b { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .q.antes b { color: var(--mfg); font-weight: 500; } .q.erro-t b { color: var(--danger); } .q.mut b { color: var(--mfg); font-weight: 500; } .q.pos b { color: var(--ok); } .q.neg b { color: var(--danger); }
-      .casa > .frase, .casa > .det { margin-left: 0; }
+      .casa > .frase, .casa > .det, .casa > .amostra-l { margin-left: 0; }
       .ps-linha { display: flex; align-items: center; gap: 8px; padding: 11px 16px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
       .ps-linha .st { width: 8px; height: 8px; font-size: 0; } .ps-linha .st.ok { background: var(--ok); } .ps-linha .st.confira, .ps-linha .st.andamento { background: var(--warn); } .ps-linha .st.falhou { background: var(--danger); }
       .ps-txt { color: var(--mfg); overflow: hidden; text-overflow: ellipsis; min-width: 0; } .ps-txt.falhou { color: var(--danger); } .ps-txt.confira { color: var(--warn); }
