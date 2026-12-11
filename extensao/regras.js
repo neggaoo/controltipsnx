@@ -1242,7 +1242,8 @@ export function serveAoPlanilhador(resumo, agora = Date.now()) {
   const ps = (resumo.paginas ?? []).find((p) => p?.fonte === "prostake");
   return !!ps && !ps.problema && Array.isArray(ps.rede) && ps.rede.length > 0;
 }
-export function itensParaGravar(r, botao, marcadas) {
+export const ESPORTES_ESCOLHA = ["Basquete", "Hoquei No Gelo", "Handebol", "Futebol", "Volei", "Tenis", "Futebol Americano", "Beisebol", "Esports"];
+export function itensParaGravar(r, botao, marcadas, esportes) {
   const quer = new Set(Object.entries(marcadas ?? {}).filter(([, v]) => v).map(([k]) => k));
   const itens = [];
   const conferir = botao === "corrigir" ? { corrigir: [], dados: [] } : { novas: [] };
@@ -1265,8 +1266,10 @@ export function itensParaGravar(r, botao, marcadas) {
     const chave = `n:${n.casa}|${n.id}`;
     if (!quer.has(chave) || !n.gravar) continue;
     achadas.add(chave);
-    itens.push({ chave, tipo: "novo", corpo: n.gravar });
-    conferir.novas.push({ id: n.id, casa: n.casa, linha: n.linha });
+    const esc = n.confirmarEsporte && ESPORTES_ESCOLHA.includes(esportes?.[chave]) ? esportes[chave] : null;
+    const corpo = esc ? { ...n.gravar, bet: { ...n.gravar.bet, sport: esc } } : n.gravar;
+    itens.push({ chave, tipo: "novo", corpo });
+    conferir.novas.push({ id: n.id, casa: n.casa, linha: esc ? { ...n.linha, sport: esc } : n.linha });
   }
   return { itens, conferir, sumiram: [...quer].filter((k) => !achadas.has(k)) };
 }
@@ -1326,6 +1329,12 @@ export function motivosPlanilhar({ porCasa = [], grupos = [], casas = [], desde 
   }
   return out;
 }
+export const casaPedeAmostra = (g) => motivoAmostra(g) != null;
+export function motivoAmostra(g, { soApostas = false } = {}) {
+  if (!g?.host) return null;
+  if (!soApostas && (g.leitor === "universal" || !g.saldo || (g.paginas ?? []).some((p) => !p.ok))) return "falha";
+  return (g.avisos ?? []).some((a) => /cart[aã]o fora do padr[aã]o/i.test(String(a))) ? "foraDoPadrao" : null;
+}
 export function listaPlanilhador(r, botao) {
   const lidoEm = r?.prostakeLidoEm ? `planilha lida às ${quando(r.prostakeLidoEm).slice(-5)} de ${quando(r.prostakeLidoEm).slice(0, 5)}` : "";
   const avisos = Array.isArray(r?.avisos) ? r.avisos : [];
@@ -1346,13 +1355,14 @@ export function listaPlanilhador(r, botao) {
     }
     const nDados = itens2.length - nRes;
     const perguntas2 = (r?.duvidas ?? []).map((d) => `${d.casa}: ${d.texto}, não mexo nesta linha; confira à mão.`);
+    for (const f of r?.fora ?? []) if (f?.encerrada === true && f.motivo === "MERCADO_NAO_RECONHECIDO") perguntas2.push(`${f.casa}: aposta que não reconheci e pode já ter finalizado${f.jogo ? ` (${f.jogo})` : ""} — ${String(f.texto ?? "").replace(/: planilhar à mão$/, "")}; não achei a linha pendente na planilha: confira o resultado à mão.`);
     const abertas = Number(r?.pendentesAbertas ?? 0);
     return { titulo: itens2.length ? [nRes ? `Corrigir ${nRes} resultado(s)` : "", nDados ? `${nRes ? "e os" : "Corrigir os"} dados de ${nDados} linha(s)` : ""].filter(Boolean).join(" ") + " na planilha" : `Nenhum resultado novo para marcar · ${abertas} ${abertas === 1 ? "pendente ainda aberta" : "pendentes ainda abertas"} nas casas`, vazio: !itens2.length, itens: itens2, perguntas: perguntas2, fora: [], lidoEm, avisos, alerta, planilhas };
   }
   const itens = (r?.novas ?? []).map((n) => {
     const l = n.linha;
     const moeda = l.currency === "BRL" ? "BRL" : "USD";
-    return { chave: `n:${n.casa}|${n.id}`, casa: n.casa, planilha: destino(l.bankrollId), titulo: `${l.bookmaker} · ${quando(l.betDate)} · ${l.eventName}`, linhas: [`${l.market} · ${dinheiro(l.betAmount, moeda)} @ ${num(l.odds)} · ${num(l.unitsBet)}u · ${l.sport}`, l.result === "pending" ? "entra como Pendente" : `já resolvida na casa: entra como ${RESULTADO_PT[l.result] ?? l.result} (${comSinal(l.profitLoss, moeda)})${l.notes ? ` · ${l.notes}` : ""}`] };
+    return { chave: `n:${n.casa}|${n.id}`, casa: n.casa, planilha: destino(l.bankrollId), titulo: `${l.bookmaker} · ${quando(l.betDate)} · ${l.eventName}`, ...n.confirmarEsporte ? { esporte: { atual: l.sport, opcoes: ESPORTES_ESCOLHA.includes(l.sport) ? ESPORTES_ESCOLHA : [l.sport, ...ESPORTES_ESCOLHA] }, marcadaNoInicio: false } : {}, linhas: [`${l.market} · ${dinheiro(l.betAmount, moeda)} @ ${num(l.odds)} · ${num(l.unitsBet)}u · ${n.confirmarEsporte ? "a casa não mostra o esporte: confira no seletor e marque" : l.sport}`, l.result === "pending" ? "entra como Pendente" : `já resolvida na casa: entra como ${RESULTADO_PT[l.result] ?? l.result} (${comSinal(l.profitLoss, moeda)})${l.notes ? ` · ${l.notes}` : ""}`] };
   });
   const perguntas = (r?.perguntas ?? []).map((q) => `${q.casa}: ${q.texto}`);
   const perguntasResp = (r?.perguntas ?? []).map((q) => ({ id: q.id, texto: `${q.casa}: ${q.texto}`, responder: q.responder === true }));

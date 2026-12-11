@@ -1,6 +1,6 @@
 import "./local.js";
 import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
-import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, zeroConfirmadoNaTela, zeroExplicavel, motivoZero, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa } from "./regras.js";
+import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, zeroConfirmadoNaTela, zeroExplicavel, motivoZero, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa, motivoAmostra } from "./regras.js";
 import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, casasLidasPlan, textoCasaLida, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
@@ -264,28 +264,37 @@ function processar() {
   avisarStatus();
 }
 const amostrasPedidas = /* @__PURE__ */ new Set();
-async function amostrasAutomaticas() {
-  if (!st.resumo || Date.now() - (st.resumo.criadoEm ?? 0) > VALIDADE) return;
-  const lote = st.resumo.lote;
-  const falhas = st.grupos.filter((g) => g.host && (g.leitor === "universal" || !g.saldo || g.paginas.some((p) => !p.ok)));
+async function amostrasAutomaticas(fonte = st.resumo ? { lote: st.resumo.lote, criadoEm: st.resumo.criadoEm, grupos: st.grupos, paginas: st.resumo.paginas ?? [] } : null, soApostas = false) {
+  if (!fonte?.lote || Date.now() - (fonte.criadoEm ?? 0) > VALIDADE) return;
+  const lote = fonte.lote;
+  const atual = () => st.resumo?.lote === lote || st.planResumo?.lote === lote;
+  const hoje = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const { amostraForaPadrao = {} } = await chrome.storage.local.get("amostraForaPadrao").catch(() => ({}));
+  const falhas = (fonte.grupos ?? []).filter((g) => {
+    const m = motivoAmostra(g, { soApostas });
+    return m === "falha" || m === "foraDoPadrao" && amostraForaPadrao[g.host] !== hoje;
+  });
   const candidatas = [...new Set(falhas.map((g) => g.host))].filter((h) => !amostrasPedidas.has(`${lote}|${h}`));
   if (!candidatas.length) return;
   for (const h of candidatas) amostrasPedidas.add(`${lote}|${h}`);
   const { amostrasAuto } = await chrome.storage.session.get("amostrasAuto").catch(() => ({}));
   const feitas = amostrasAuto?.lote === lote ? amostrasAuto.hosts : [];
   const novas = candidatas.filter((h) => !feitas.includes(h));
-  if (!novas.length || st.resumo?.lote !== lote) return;
+  if (!novas.length || !atual()) return;
   await chrome.storage.session.set({ amostrasAuto: { lote, hosts: [...feitas, ...novas] } }).catch(() => {
   });
+  const fp = novas.filter((h) => motivoAmostra(falhas.find((g) => g.host === h), { soApostas }) === "foraDoPadrao");
+  if (fp.length) await chrome.storage.local.set({ amostraForaPadrao: { ...amostraForaPadrao, ...Object.fromEntries(fp.map((h) => [h, hoje])) } }).catch(() => {
+  });
   for (const h of novas) {
-    const { texto, nome } = amostraDe(falhas.find((g) => g.host === h));
+    const { texto, nome } = amostraDe(falhas.find((g) => g.host === h), fonte.paginas);
     chrome.runtime.sendMessage({ tipo: "amostra-auto", lote, host: h, texto, nome }).catch(() => {
     });
   }
 }
-function amostraDe(g) {
+function amostraDe(g, paginas = st.resumo?.paginas ?? []) {
   const titulares = [...new Set(st.casas.map((c) => c.titular ?? "").filter((t) => t && !/^principal$/i.test(t)))];
-  return { texto: montarAmostra(st.resumo?.paginas ?? [], g.host, titulares), nome: `amostra-casa-${g.host.replace(/[^a-z0-9.-]/gi, "_")}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.txt` };
+  return { texto: montarAmostra(paginas, g.host, titulares), nome: `amostra-casa-${g.host.replace(/[^a-z0-9.-]/gi, "_")}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.txt` };
 }
 function avisarStatus() {
   if (!st.grupos.length) return;
@@ -566,8 +575,13 @@ async function desdeAtual() {
 function autoPlanilhador() {
   if (!st.planVista || !planPronto() || st.erroCasas) return;
   const f = fontePlan();
-  if (f && st.plan?.fonte?.chave !== f.chave) pedirPlanilhador(st.planPedido.botao, f);
+  if (f && st.plan?.fonte?.chave !== f.chave) {
+    pedirPlanilhador(st.planPedido.botao, f);
+    const r = st.planResumo;
+    if (r?.lote && !r.reaproveitada) amostrasAutomaticas({ lote: r.lote, criadoEm: r.criadoEm, grupos: f.grupos, paginas: f.paginas }, true);
+  }
 }
+const esportesPlan = {};
 async function pedirPlanilhador(botao, fonte, manter = null) {
   if (!fonte) return;
   st.plan = { botao, fonte, carregando: true, marcadas: {} };
@@ -603,7 +617,7 @@ async function pedirPlanilhador(botao, fonte, manter = null) {
   if (st.plan?.fonte !== fonte || st.plan?.botao !== botao) return;
   const lista = r.resposta ? botao === "conferir" ? listaConferir(r.resposta) : listaPlanilhador(r.resposta, botao) : null;
   if (botao === "conferir" && r.resposta && !lista) r = { erro: "A extensão não devolveu a conferência: atualize a extensão e tente de novo." };
-  const chaves = botao === "conferir" ? (lista?.grupos ?? []).flatMap((g) => g.itens).filter((i) => i.gravar).map((i) => [i.chave, manter?.[i.chave] ?? false]) : (lista?.itens ?? []).map((i) => [i.chave, manter?.[i.chave] ?? true]);
+  const chaves = botao === "conferir" ? (lista?.grupos ?? []).flatMap((g) => g.itens).filter((i) => i.gravar).map((i) => [i.chave, manter?.[i.chave] ?? false]) : (lista?.itens ?? []).map((i) => [i.chave, manter?.[i.chave] ?? i.marcadaNoInicio ?? true]);
   const motivos = botao === "planilhar" && r.resposta ? motivosVez() : [];
   st.plan = { botao, fonte, carregando: false, ...r, motivos, psPrevia: r.resposta ? psPrevia : null, lista: botao === "conferir" && !lista ? null : lista, marcadas: Object.fromEntries(chaves) };
   render();
@@ -656,7 +670,7 @@ async function gravarPlanilhador() {
       tempo("prévia na extensão");
     }
     if (ultima.prostakeAntigo) throw new Error("a leitura do ProStake veio antiga");
-    const { itens, conferir, sumiram } = itensParaGravar(ultima, botao, marcasDoGravar(p));
+    const { itens, conferir, sumiram } = itensParaGravar(ultima, botao, marcasDoGravar(p), esportesPlan);
     if (sumiram.length) linhas.push(`${sumiram.length} marcada(s) já não estão na lista (já na planilha ou mudaram): não gravei.`);
     if (!itens.length) linhas.push("Nada para gravar.");
     if (rapido && (ultimaPs.diag?.rapido || doBotao)) inicioGravar = new Date(Date.now() - 2 * 6e4).toISOString();
@@ -727,7 +741,7 @@ async function gravarPlanilhador() {
   }
   const lista = ultima ? listaPlanilhador(ultima, botao) : p.lista;
   if (st.plan !== p) return;
-  st.plan = { ...p, gravando: null, resposta: ultima ?? p.resposta, psPrevia: psDaUltima, lista, marcadas: Object.fromEntries((lista?.itens ?? []).map((i) => [i.chave, p.marcadas[i.chave] ?? true])), resultado: { ok, feitas, linhas, porPlanilha: gravadasPorPlanilha(p.lista, chavesGravadas) } };
+  st.plan = { ...p, gravando: null, resposta: ultima ?? p.resposta, psPrevia: psDaUltima, lista, marcadas: Object.fromEntries((lista?.itens ?? []).map((i) => [i.chave, p.marcadas[i.chave] ?? i.marcadaNoInicio ?? true])), resultado: { ok, feitas, linhas, porPlanilha: gravadasPorPlanilha(p.lista, chavesGravadas) } };
   render();
 }
 const planVer = /* @__PURE__ */ new Map();
@@ -850,7 +864,7 @@ function cartaoPlanilhador(lendo, fonte) {
     const ef = novoCr || l.vazio ? null : marcasDoGravar(p);
     const nGravar = ef ? l.itens.filter((i) => ef[i.chave] !== false).length : 0;
     if (ef) {
-      const marcar2 = (v) => (p.marcadas = Object.fromEntries(l.itens.map((i) => [i.chave, v])), render());
+      const marcar2 = (v) => (p.marcadas = Object.fromEntries(l.itens.map((i) => [i.chave, v && i.esporte && !esportesPlan[i.chave] ? p.marcadas[i.chave] === true : v])), render());
       const totais = totaisPorCasaPlan(l.itens, ef);
       filhos.push(el("div", { class: "plan-topo", id: "plan-topo" }, el("div", { class: "plan-casas", id: "plan-por-casa" }, ...totais.map((t) => el("span", { class: "plan-casa", "data-casa": t.casa, title: `${t.marcadas} de ${t.total} marcadas`, text: t.marcadas === t.total ? `${t.casa} · ${t.total}` : `${t.casa} · ${t.marcadas} de ${t.total}` }))), el("div", { class: "plan-botoes" }, el("button", { class: "btn peq", id: "plan-marcar", text: l.itens.length > PLAN_PASSO ? `Marcar todas (${l.itens.length})` : "Marcar todas", disabled: ocupado, onclick: () => marcar2(true) }), el("button", { class: "btn peq", id: "plan-desmarcar", text: "Desmarcar todas", disabled: ocupado, onclick: () => marcar2(false) })), l.perguntas.length ? el("button", { type: "button", class: "plan-perg", id: "plan-topo-perguntas", text: textoPerguntasPlan(l.perguntas.length), onclick: () => document.getElementById("plan-perguntas")?.scrollIntoView({ block: "center" }) }) : null, el("button", { class: "btn", id: "plan-gravar", text: p.gravando || (l.alerta ? "Gravar travado: leitura do ProStake antiga" : velhas ? "Gravar travado: leitura das casas antiga" : `Gravar ${nGravar} no ProStake`), disabled: ocupado || !nGravar || !!l.alerta || velhas, onclick: gravarPlanilhador })));
     }
@@ -859,7 +873,7 @@ function cartaoPlanilhador(lendo, fonte) {
     const jan = janelaPlan(novoCr ? 0 : l.itens.length, planVer.get(chaveVer) ?? PLAN_PASSO);
     for (const i of novoCr ? [] : l.itens.slice(0, jan.mostrar)) {
       const fora = !!i.planilha && desm.has(i.planilha.id);
-      filhos.push(el("label", { class: `item plan-item${fora ? " pl-fora" : ""}`, "data-chave": i.chave }, el("input", { type: "checkbox", checked: !fora && p.marcadas[i.chave] !== false, disabled: ocupado || fora, onchange: (ev) => (p.marcadas[i.chave] = ev.target.checked, render()) }), el("span", {}, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("small", { text: t }))), cx && i.planilha ? el("span", { class: "pl-dest", text: fora ? `não vai (${i.planilha.nome} desmarcada)` : `→ ${i.planilha.nome}` }) : null));
+      filhos.push(el("label", { class: `item plan-item${fora ? " pl-fora" : ""}`, "data-chave": i.chave }, el("input", { type: "checkbox", checked: !fora && p.marcadas[i.chave] !== false, disabled: ocupado || fora, onchange: (ev) => (p.marcadas[i.chave] = ev.target.checked, render()) }), el("span", {}, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("small", { text: t })), i.esporte ? seletorEsporte(p, i, ocupado || fora) : null), cx && i.planilha ? el("span", { class: "pl-dest", text: fora ? `não vai (${i.planilha.nome} desmarcada)` : `→ ${i.planilha.nome}` }) : null));
     }
     if (jan.faltam > 0) {
       const ver = (n) => (planVer.set(chaveVer, n), render());
@@ -888,6 +902,10 @@ function cartaoPlanilhador(lendo, fonte) {
     }
   }
   return el("div", { class: "card", id: "planilhador" }, ...filhos);
+}
+function seletorEsporte(p, i, desligado) {
+  const atual = esportesPlan[i.chave] ?? i.esporte.atual;
+  return el("span", { class: "pl-esporte" }, "Esporte: ", el("select", { class: "pl-esporte-sel", "aria-label": `Esporte de ${i.titulo}`, disabled: desligado, onchange: (ev) => (esportesPlan[i.chave] = ev.target.value, p.marcadas[i.chave] = true, render()) }, ...i.esporte.opcoes.map((o) => el("option", { value: o, text: o, selected: o === atual }))));
 }
 function perguntaPlanilhar(p, q, ocupado) {
   if (!q.responder || !q.id) return el("div", { class: "rf-item aviso plan-pergunta", text: q.texto });

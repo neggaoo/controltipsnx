@@ -1265,11 +1265,13 @@ var RE_FEITA3 = /^(\d{2})\/(\d{2})\s*·\s*(\d{1,2}):(\d{2})$/;
 var RE_ID2 = /^ID\s+(\S.{0,60})$/;
 var RE_ODD2 = /^(\d{1,4}),(\d{2,3})$/;
 var RE_INICIO = /^·\s*(\d{2})\/(\d{2})\s*·\s*(\d{1,2}):(\d{2})$/;
-var RE_PLACAR = /^\d{1,3}\s*[:x-]\s*\d{1,3}$/i;
+var RE_PLACAR = /^\d{1,3}\s*[:x-]\s*\d{1,3}(\s*\([^()]{1,30}\)|\s+(prorr|pr|p[eê]n|p[eê]naltis|ot|et|aet|ft|p[oó]s-prorroga[cç][aã]o)\.?)*$/i;
 var RE_JOGO = /\s+vs\.?\s+/i;
-var RE_RETORNO2 = /^Retorno(\s+(potencial|obtido|pago))?$/i;
+var RE_RETORNO2 = /^(Retorno(\s+(potencial|obtido|pago|total))?|Ganhos?|Prêmio|Pagamento|Valor pago)$/i;
+var RE_ODD_TOTAL = /^Odds? total$/i;
 var RE_TRANSACOES = /^(Transações|Histórico de transações|Extrato|Depósitos e saques)$/i;
-var SITUACAO2 = { aberta: "ABERTA", "em aberto": "ABERTA", ganha: "GREEN", ganhou: "GREEN", vencida: "GREEN", perdida: "RED", perdeu: "RED", cashout: "CASHOUT", "cash out": "CASHOUT", devolvida: "VOID", anulada: "VOID", reembolsada: "VOID", cancelada: "VOID" };
+var SITUACAO2 = { aberta: "ABERTA", "em aberto": "ABERTA", pendente: "ABERTA", "em andamento": "ABERTA", ganha: "GREEN", ganhou: "GREEN", vencida: "GREEN", ganho: "GREEN", venceu: "GREEN", vencedora: "GREEN", perdida: "RED", perdeu: "RED", perdido: "RED", cashout: "CASHOUT", "cash out": "CASHOUT", devolvida: "VOID", anulada: "VOID", reembolsada: "VOID", cancelada: "VOID", estornada: "VOID", devolvido: "VOID", anulado: "VOID", reembolsado: "VOID", cancelado: "VOID", estornado: "VOID", reembolso: "VOID", "devolução": "VOID" };
+var situacaoDe = (s) => SITUACAO2[s.toLowerCase().replace(/^[^a-zà-ú]+|[^a-zà-ú]+$/g, "").replace(/\s+/g, " ")];
 var reais2 = (m) => centavos(Number(`${m[1].replace(/\./g, "")}.${m[2]}`));
 var odd = (m) => Number(`${m[1]}.${m[2]}`);
 var descricaoCurta2 = (s) => s.length <= 300 ? s : `${s.slice(0, 299).trimEnd()}…`;
@@ -1279,7 +1281,7 @@ function anoDe(mes, agora, fusoMinutos) {
   const mesAgora = local.getUTCMonth() + 1;
   return mes > mesAgora + 1 ? ano - 1 : mes < mesAgora - 10 ? ano + 1 : ano;
 }
-var RE_MERCADO_VENCEDOR = /^(vencedor|resultado|1\s*x\s*2|moneyline|match winner)/i;
+var RE_MERCADO_VENCEDOR = /^(vencedor|resultado|1\s*x\s*2|money\s*line|match\s*winner)/i;
 function selecoesDe(miolo, anoFeita, mesFeita, fusoMinutos) {
   const out = [];
   let ini = 0;
@@ -1326,9 +1328,15 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
   if (!ms) throw new FalhaLeitura("nao_reconhecido", 'Não achei o saldo da Velvetspin ("R$" logo antes de "Depositar").');
   const saldo = { valor: reais2(ms), moeda: "BRL" };
   const apostas = [];
+  const naoReconhecidas = /* @__PURE__ */ new Map();
   const avisos = [];
   let foraDoPadrao = 0;
   const vistos = /* @__PURE__ */ new Set();
+  const ehCabeca = (n) => {
+    if (!RE_ID2.test(cheias[n] ?? "")) return false;
+    const k = cheias[n - 1] === "·" ? n - 2 : n - 1;
+    return RE_FEITA3.test(cheias[k] ?? "") && RE_TIPO3.test(cheias[k - 1] ?? "");
+  };
   for (let i = 2; i < cheias.length; i++) {
     const mid = RE_ID2.exec(cheias[i]);
     if (!mid) continue;
@@ -1337,11 +1345,13 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
     const tipo = cheias[k - 1] ?? "";
     if (!mf || !RE_TIPO3.test(tipo)) continue;
     const id = mid[1].trim();
-    const sit = SITUACAO2[(cheias[i + 1] ?? "").toLowerCase()];
-    const iAposta = cheias.indexOf("Aposta", i + 2);
+    const sit = situacaoDe(cheias[i + 1] ?? "");
+    const iProxId = cheias.findIndex((x, n) => n > i && ehCabeca(n));
+    const achou = cheias.indexOf("Aposta", i + 2);
+    const iAposta = achou > 0 && (iProxId < 0 || achou < iProxId) ? achou : -1;
     const ok = sit && iAposta > 0 && iAposta - i <= 80;
     const mv = ok ? RE_REAIS.exec(cheias[iAposta + 1] ?? "") : null;
-    const mo = ok && /^Odd total$/i.test(cheias[iAposta + 2] ?? "") ? RE_ODD2.exec(cheias[iAposta + 3] ?? "") : null;
+    const mo = ok && RE_ODD_TOTAL.test(cheias[iAposta + 2] ?? "") ? RE_ODD2.exec(cheias[iAposta + 3] ?? "") : null;
     const mr = ok && RE_RETORNO2.test(cheias[iAposta + 4] ?? "") ? RE_REAIS.exec(cheias[iAposta + 5] ?? "") : null;
     const anoFeita = anoDe(+mf[2], op.agora, op.fusoMinutos);
     const sels = ok ? selecoesDe(cheias.slice(i + 2, iAposta), anoFeita, +mf[2], op.fusoMinutos) : null;
@@ -1353,12 +1363,14 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
     }
     if (!sit || !mv || !mo || !mr || !sels || !feitaEm) {
       foraDoPadrao++;
+      naoReconhecida(id, tipo, sit, iAposta - i <= 80 ? iAposta : -1, i, feitaEm);
       continue;
     }
     const vv = reais2(mv), oo = odd(mo), rr = reais2(mr);
     const bate = sit === "ABERTA" || (sit === "GREEN" ? Math.abs(vv * oo - rr) <= vv * 5e-3 + 0.01 : sit === "VOID" ? Math.abs(rr - vv) <= 0.01 : sit === "RED" ? rr === 0 : rr >= 0 && rr <= vv * oo + 0.01);
     if (!bate) {
       foraDoPadrao++;
+      naoReconhecida(id, tipo, sit, iAposta, i, feitaEm);
       i = iAposta + 5;
       continue;
     }
@@ -1374,15 +1386,31 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
     const descricao = descricaoCurta2(sels.map((s) => `${s.times.join(" x ")} — ${s.mercado}: ${s.selecao}`).join(" + "));
     const esporte = esporteDoTexto(s0.mercado, jogo) ?? (/prorroga/i.test(s0.mercado) ? null : "Futebol");
     const aberta = sit === "ABERTA";
-    apostas.push({ idExterno: `velvetspin:bet:${id}`, descricao, odd: oddTotal, valor, moeda: "BRL", data: feitaEm, dataDaAposta: true, ...aberta ? { situacao: "ABERTA" } : { situacao: "ENCERRADA", resultado: sit, retorno }, ...!aberta && s0.inicio ? { inicioJogo: sels.map((s) => s.inicio).filter(Boolean).sort().at(-1) } : {}, planilhar: { jogo, times: s0.times, mercado: s0.mercado, selecao: s0.selecao, odd: oddTotal, inicio: s0.inicio ?? feitaEm, esporte, multipla, ...s0.inicio ? {} : { inicioEstimado: true } } });
+    apostas.push({ idExterno: `velvetspin:bet:${id}`, descricao, odd: oddTotal, valor, moeda: "BRL", data: feitaEm, dataDaAposta: true, ...aberta ? { situacao: "ABERTA" } : { situacao: "ENCERRADA", resultado: sit, retorno }, ...!aberta && s0.inicio ? { inicioJogo: sels.map((s) => s.inicio).filter(Boolean).sort().at(-1) } : {}, planilhar: { jogo, times: s0.times, mercado: s0.mercado, selecao: s0.selecao, odd: oddTotal, inicio: s0.inicio ?? feitaEm, esporte, ...esporte == null && /prorroga/i.test(s0.mercado) ? { esporteSugerido: "Basquete" } : {}, multipla, ...s0.inicio ? {} : { inicioEstimado: true } } });
   }
-  if (foraDoPadrao) avisos.push(`${foraDoPadrao} aposta(s) da Velvetspin não foram lidas (cartão fora do padrão).`);
+  if (foraDoPadrao) avisos.push(`${foraDoPadrao} aposta(s) da Velvetspin não foram lidas (cartão fora do padrão): aparecem no Planilhar como "mercado não reconhecido".`);
+  const soPlanilhar = [...naoReconhecidas.values()].filter((x) => !vistos.has(x.idExterno.slice("velvetspin:bet:".length)));
   if (cheias.some((l) => RE_TRANSACOES.test(l))) avisos.push("As transações da Velvetspin ainda não são lidas (falta a amostra da página de transações): confira depósitos e saques à mão.");
   const iAb = cheias.indexOf("Abertas");
   const nAb = iAb >= 0 && /^\d{1,4}$/.test(cheias[iAb + 1] ?? "") ? Number(cheias[iAb + 1]) : null;
   const abertas = apostas.filter((a) => a.situacao === "ABERTA");
   const abertasCompletas = nAb !== null && !foraDoPadrao && nAb === abertas.length && cheias.includes("MINHAS APOSTAS") && (nAb > 0 || apostas.length > 0) ? abertas.map((a) => ({ idExterno: a.idExterno, descricao: a.descricao, valor: a.valor, odd: a.odd, data: a.data })) : void 0;
-  return { leitor: "velvetspin", nomeCasa: "Velvetspin", saldo, transacoes: [], apostas, descartadas: 0, avisos, ...abertasCompletas ? { abertasCompletas } : {} };
+  return { leitor: "velvetspin", nomeCasa: "Velvetspin", saldo, transacoes: [], apostas, descartadas: 0, avisos, ...abertasCompletas ? { abertasCompletas } : {}, ...soPlanilhar.length ? { soPlanilhar } : {} };
+  function naoReconhecida(id, tipo, sit, iAposta, iId, feitaEm) {
+    if (naoReconhecidas.has(id)) return;
+    const fimMiolo = iAposta > iId ? iAposta : Math.min(cheias.length, iId + 12);
+    const prox = cheias.findIndex((_x, n) => n > iId + 1 && n < fimMiolo && ehCabeca(n));
+    const miolo = cheias.slice(iId + 2, prox > 0 ? Math.max(iId + 2, prox - (cheias[prox - 1] === "·" ? 3 : 2)) : fimMiolo);
+    const doCartao = iAposta > iId && prox < 0;
+    const mv = doCartao ? RE_REAIS.exec(cheias[iAposta + 1] ?? "") : null;
+    const mo = doCartao && RE_ODD_TOTAL.test(cheias[iAposta + 2] ?? "") ? RE_ODD2.exec(cheias[iAposta + 3] ?? "") : null;
+    const linhaJogo = miolo.find((x) => RE_JOGO.test(x)) ?? "";
+    const ts = linhaJogo.split(RE_JOGO).map((x) => x.trim());
+    const times = ts.length === 2 && ts[0] && ts[1] ? [ts[0], ts[1]] : null;
+    const mostrado = descricaoCurta2(miolo.filter((x) => x !== linhaJogo && x !== "·").join(" · ")).slice(0, 200) || "cartão sem os dados do jogo";
+    const valor = mv ? reais2(mv) : 0;
+    naoReconhecidas.set(id, { idExterno: `velvetspin:bet:${id}`, descricao: descricaoCurta2(`${times ? `${times.join(" x ")} — ` : ""}${mostrado}`), odd: mo ? odd(mo) : null, valor, moeda: "BRL", data: feitaEm ?? op.agora.toISOString(), dataDaAposta: true, situacao: sit === "ABERTA" ? "ABERTA" : "ENCERRADA", planilhar: { jogo: times ? times.join(" x ") : "", times, mercado: mostrado, selecao: "", odd: mo ? odd(mo) : null, inicio: null, esporte: null, multipla: !/^simples$/i.test(tipo), naoReconhecido: mostrado } });
+  }
 } };
 var LEITORES = [stake, duel, duelAbertas, umWin, roobet, augebet, jogai, p2p, oddsturbo, velvetspin];
 function lerPagina(texto, opcoes = {}, dica = {}) {
@@ -2639,8 +2667,11 @@ function juntarParaPlanilhar(g, r) {
   const lista = g.paraPlanilhar = g.paraPlanilhar ?? [];
   const por = (e) => {
     const i = lista.findIndex((x) => x.id === e.id);
+    const nr = (x) => !!x.planilhar?.naoReconhecido;
     if (i < 0) lista.push(e);
-    else if (!e.aberta || lista[i].aberta) lista[i] = { ...e, ...e.planilhar || !lista[i].planilhar ? {} : { planilhar: lista[i].planilhar } };
+    else if (nr(e) !== nr(lista[i])) {
+      if (nr(lista[i])) lista[i] = e;
+    } else if (!e.aberta || lista[i].aberta) lista[i] = { ...e, ...e.planilhar || !lista[i].planilhar ? {} : { planilhar: lista[i].planilhar } };
   };
   if (r.leitor === "duel") {
     for (const c of r.todasMyBets?.cartoes ?? []) por({ id: c.idExterno, valor: c.valor, aberta: c.aberta, ...c.resultado ? { resultado: c.resultado } : {}, retorno: c.retorno ?? null, ...c.planilhar ? { planilhar: c.planilhar } : {} });
