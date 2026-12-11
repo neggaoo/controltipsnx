@@ -1036,13 +1036,16 @@ export function linhaCasaSimples(casa, porCasa) {
   if (!temEm) textoEmJogo = n ? `${n} ${n === 1 ? "aberta" : "abertas"}` : "nada em jogo";
   else if (!casa.emApostas) textoEmJogo = nf ? `${nf} ${nf === 1 ? "freebet aberta" : "freebets abertas"}` : "nada em jogo";
   let alerta = false;
+  let dica = null;
   if (textoEmJogo === "nada em jogo" && !(Number(casa?.saldoAtual) > 0)) {
     const nunca = !casa?.ultimaLeituraEm || casa?.nova === true;
-    textoEmJogo = nunca ? "ainda não lida: rode o Atualizar" : "saldo 0 e nenhuma aposta: se não for isso, a leitura veio zerada (confira o login e abra Minhas apostas)";
+    textoEmJogo = nunca ? "⚠ Ainda não lida" : "⚠ Saldo 0 · conferir";
+    dica = nunca ? "Ainda não lida: rode o Atualizar" : TEXTO_ZERADA;
     alerta = true;
   }
-  return { sub: fora ? `${pl} · fora do Atualizar` : pl, valor: Number(casa?.saldoAtual) || 0, emJogo: temEm ? casa.emApostas : null, textoEmJogo, fora, alerta };
+  return { sub: fora ? `${pl} · fora do Atualizar` : pl, valor: Number(casa?.saldoAtual) || 0, emJogo: temEm ? casa.emApostas : null, textoEmJogo, fora, alerta, dica };
 }
+const TEXTO_ZERADA = "Saldo 0 e nenhuma aposta: se não for isso, a leitura veio zerada (confira o login e abra Minhas apostas)";
 function gruposPendentes(r, feitos) {
   const corr = feitos?.corrigidas ?? {};
   const plan = feitos?.planilhadas ?? {};
@@ -1146,7 +1149,7 @@ export function prontidaoCasa({ casa, paginas = [], status = null }) {
   const jaLida = !!casa.ultimaLeituraEm && casa.nova !== true;
   const zerada = jaLida && Number(casa.saldoAtual ?? 0) === 0 && !Number(casa.abertas ?? 0) && !Number(casa.emApostas ?? 0);
   const lidaOk = jaLida && status?.ok !== false && !zerada;
-  itens.push(lidaOk ? { chave: "lida", ok: true, texto: "Já leu e gravou na extensão (saldo, abertas e resolvidas), sem erro na última vez." } : zerada ? { chave: "lida", ok: false, texto: 'A última leitura veio zerada (saldo 0 e nenhuma aposta). Confira se estava logado na conta certa e clique em "Ler só esta casa".' } : status && status.ok === false ? { chave: "lida", ok: false, texto: `A última leitura deu erro: ${status.aviso || "veja o aviso"}.` } : { chave: "lida", ok: false, texto: 'Ainda não leu: clique em "Ler só esta casa" e confira a prévia na extensão (saldo, abertas e resolvidas) antes de Confirmar.' });
+  itens.push(lidaOk ? { chave: "lida", ok: true, texto: "Já leu e gravou na extensão (saldo, abertas e resolvidas), sem erro na última vez." } : zerada ? { chave: "lida", ok: false, texto: `${TEXTO_ZERADA}. Depois clique em "Ler só esta casa".` } : status && status.ok === false ? { chave: "lida", ok: false, texto: `A última leitura deu erro: ${status.aviso || "veja o aviso"}.` } : { chave: "lida", ok: false, texto: 'Ainda não leu: clique em "Ler só esta casa" e confira a prévia na extensão (saldo, abertas e resolvidas) antes de Confirmar.' });
   itens.push(leitor && LEITORES_PLANILHAR.has(leitor) ? { chave: "planilhar", ok: true, texto: "Aparece no Planilhar e no Corrigir resultados." } : leitor ? { chave: "planilhar", ok: true, texto: "Esta casa não vai para o Planilhar (sem apostas esportivas)." } : { chave: "planilhar", ok: false, texto: "Planilhar e Corrigir resultados: só depois do leitor." });
   itens.push({ chave: "prostake", ok: true, texto: `No ProStake a casa tem que se chamar "${baseNome(casa.nome ?? "")}" (o nome daqui, sem o que está entre parênteses).` });
   return { pronta: itens.every((i) => i.ok), itens };

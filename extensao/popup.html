@@ -89,7 +89,8 @@
       .saldo { text-align: right; font-weight: 600; white-space: nowrap; }
       
       .saldo .emjogo { display: block; color: var(--mfg); font-weight: 400; font-size: 11.5px; }
-      .saldo .emjogo.alerta { color: var(--warn); white-space: normal; max-width: 190px; text-align: right; }
+      .saldo .emjogo.alerta { color: var(--warn); white-space: nowrap; cursor: pointer; margin-left: auto; background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; font-weight: 400; line-height: inherit; }
+      .saldo .emjogo.alerta:hover { text-decoration: underline; }
       #cfg-casas .casas { padding: 4px 8px 8px; }
       .tres { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 2px 0 0 58px; color: var(--mfg); font-size: 11.5px; white-space: nowrap; }
       .tres b { color: var(--fg); font-weight: 600; }
