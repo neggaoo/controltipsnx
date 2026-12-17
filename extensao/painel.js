@@ -1,7 +1,7 @@
 import "./local.js";
-import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, transacaoDuvidosa, transacaoNova } from "./leitores.js";
+import { agruparPaginas, apostaDuvidosa, checagemDaLeitura, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, temParaConferir, transacaoDuvidosa, transacaoNova } from "./leitores.js";
 import { listaConferir, itensConferir, previaConferir, conferirConferidas, modoConferir, saldoZeroSuspeito, zeroConfirmadoNaTela, zeroExplicavel, motivoZero, quadroPlanilha, chaveIgnorar, itensCorrigirPlanilha, itensDesfazerPlanilha, resultadosLidos, mudarIgnoradas, textoCorrigirTodas, mensagemCorrigir, prontidaoCasa, motivoAmostra } from "./regras.js";
-import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, casasLidasPlan, textoCasaLida, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA } from "./regras.js";
+import { motivosPlanilhar, AVISO_PERFIL_EXTRA, chavePerfil, APP_PADRAO, OPCOES_PADRAO, casasNaoLidas, tituloManuais, conferirSo, desdePlanilhar, juntarConferenciaProstake, textoTempos, envioFimDoConfirmar, itensParaGravar, caixinhasPlanilhas, marcadasComPlanilhas, totaisPorCasaPlan, casasLidasPlan, textoCasaLida, janelaPlan, PLAN_PASSO, textoPerguntasPlan, gravadasPorPlanilha, linhaManuais, lotesGravar, prostakeReaproveitavel, listaPlanilhador, pedidoPlanilhador, registroLeitura, linhasProstake, relatorioFinal, mancheteResumo, juntarLidos, linhasManchete, vistaCorrigir, avisosCorrigir, apostasTextoGrande, lucroEmFrases, viradaEmLinhas, respostasManuais, situacaoProstake, fraseCalma, fracaoCalma, detalhesCalma, faseAnimacao, CSS_CALMA, painelPlanilhadorOcupado, sinalPainelPlanilhador, casasNaoLidasPlan, avisoCasasNaoLidasPlan, botaoComCasasNaoLidas, planilharParado } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 const CSS_QUADRO = `
 .qp-cab{display:flex;justify-content:space-between;align-items:baseline;margin:14px 12px 6px}.qp-cab .sec{margin:0}.qp-hora{color:var(--mfg);font-size:11.5px}
@@ -53,7 +53,7 @@ const CSS_QUADRO = `
 `;
 document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_CALMA + CSS_QUADRO }));
 const VALIDADE = 15 * 6e4;
-const st = { appUrl: APP_PADRAO, resumo: null, casas: [], erroCasas: null, sites: {}, progresso: null, calmaBarra: 0, calmaBarraVista: 0, plDesmarcadas: [], calmaDetalhes: false, calmaFrase: null, grupos: [], saldo: {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, confirmadas: {}, final: null, gravando: false, manuais: null, erroManuais: null, respManuais: {}, cartaoConf: {}, plan: null, planPedido: null, planResumo: null, planVista: false };
+const st = { appUrl: APP_PADRAO, resumo: null, casas: [], erroCasas: null, sites: {}, progresso: null, calmaBarra: 0, calmaBarraVista: 0, plDesmarcadas: [], calmaDetalhes: false, calmaFrase: null, grupos: [], saldo: {}, previa: {}, marcadas: {}, abertas: {}, saldoOk: {}, confirmadas: {}, final: null, gravando: false, manuais: null, erroManuais: null, respManuais: {}, cartaoConf: {}, plan: null, planPedido: null, planResumo: null, planErro: null, planRodando: null, planVista: false };
 function el(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -158,8 +158,9 @@ async function carregar() {
   const ses = await chrome.storage.session.get(["painelEstado", "progresso"]);
   const { resumoPainel, resumoPlanilhador } = await chrome.storage.local.get(["resumoPainel", "resumoPlanilhador"]);
   st.progresso = ses.progresso ?? null;
-  const { planilhadorPedido } = await chrome.storage.session.get("planilhadorPedido").catch(() => ({}));
+  const { planilhadorPedido, planilhadorErro } = await chrome.storage.session.get(["planilhadorPedido", "planilhadorErro"]).catch(() => ({}));
   st.planPedido = planilhadorPedido ?? null;
+  st.planErro = planilhadorErro ?? null;
   st.planResumo = resumoPlanilhador ?? null;
   st.planVista = !!st.planPedido && Date.now() - (st.planPedido.em ?? 0) < 10 * 6e4;
   const pn = await chrome.runtime.sendMessage({ tipo: "painel" }).catch(() => ({ erro: "A extensão não respondeu." }));
@@ -248,7 +249,7 @@ function processar() {
         });
       }
     }
-    if ((g.transacoes.length || g.apostas.length) && !st.previa[chave]) {
+    if (temParaConferir(g) && !st.previa[chave]) {
       st.previa[chave] = { carregando: true };
       const lote = st.resumo.lote;
       postar("/api/leituras/previa", { casaId: g.casaId, leitor: g.leitor, transacoes: g.transacoes, apostas: g.apostas, ...g.conta ? { conta: g.conta } : {}, ...g.abertasNaCasa ? { abertasNaCasa: g.abertasNaCasa } : {} }).then((r) => r, (e) => ({ erro: e.message, ...typeof e.status === "number" ? { status: e.status } : {} })).then((r) => {
@@ -328,7 +329,7 @@ async function confirmarTudo() {
       if (temErro(p)) partes.push(`apostas e transações NÃO conferidas (${p.erro})`);
       if (p && !temErro(p) && !p.carregando) {
         const envio = montarEnvio(g, p, st.marcadas[g.chave] ?? {}, st.abertas[g.chave] ?? {});
-        if (envio.transacoes.length || envio.apostas.length) {
+        if (temParaConferir(envio)) {
           const r = await postar("/api/leituras", envio);
           if (r.resumoApostas?.novas) partes.push(`${r.resumoApostas.novas} aposta(s) nova(s)`);
           if (r.resumoApostas?.resultados) partes.push(`${r.resumoApostas.resultados} resultado(s)`);
@@ -338,7 +339,7 @@ async function confirmarTudo() {
       if (partes.length) out.push({ casa: casa.nome, texto: partes.join(", "), erro: temErro(p) });
       const ss = st.saldo[g.chave]?.status;
       const saldoPendente = ss === "suspeita" && !st.saldoOk[g.chave] || ss === "antiga" || ss === "erro";
-      const previaFalta = (g.transacoes.length > 0 || g.apostas.length > 0) && (!p || p.carregando);
+      const previaFalta = temParaConferir(g) && (!p || p.carregando);
       if (!temErro(p) && !saldoPendente && !previaFalta && !precisaDoApp(g)) confirmadas[g.casaId] = true;
     } catch (e) {
       out.push({ casa: casa.nome, texto: e.message, erro: true });
@@ -477,6 +478,7 @@ function palcoCalmo(frase, detalhe, fase) {
 }
 const nomesCasas = () => Object.fromEntries(st.casas.map((c) => [c.id, c.nome]));
 function render() {
+  queueMicrotask(avisarPopup);
   st.calmaUsada = false;
   queueMicrotask(() => {
     if (!st.calmaUsada) st.calmaBarra = st.calmaBarraVista = 0;
@@ -568,6 +570,32 @@ function fontePlan() {
   return fontePlanCache.f;
 }
 const planPronto = () => !!st.planPedido && st.planResumo?.planilhador === st.planPedido.id && st.planResumo.prostake !== "lendo";
+let sinalPopup = null;
+function avisarPopup() {
+  const f = st.planVista && planPronto() ? fontePlan() : null;
+  const o = painelPlanilhadorOcupado({ vista: st.planVista, pedido: st.planPedido, pronto: planPronto(), lendo: !!st.progresso?.rodando, carregando: !!f && (st.plan?.fonte?.chave !== f.chave || !!st.plan?.carregando), erro: !!st.erroCasas || !!planParadoTexto() });
+  const chave = o.ocupado ? `${st.planPedido.id}:${o.fase}` : null;
+  if (sinalPopup && chave === sinalPopup.chave && (!chave || Date.now() < sinalPopup.renovar)) return;
+  sinalPopup = { chave, renovar: Date.now() + 15e3 };
+  if (chave) chrome.storage.session.set({ painelPlanilhador: sinalPainelPlanilhador(true, st.planPedido, o.fase, Date.now()) }).catch(() => {
+  });
+  else chrome.storage.session.remove("painelPlanilhador").catch(() => {
+  });
+}
+setInterval(avisarPopup, 15e3);
+function planParadoTexto() {
+  return planilharParado({ pedido: st.planPedido, resumo: st.planResumo, erro: st.planErro, rodando: st.planRodando, agora: Date.now() });
+}
+async function conferirPlanParado() {
+  if (!st.planVista || !st.planPedido || planPronto()) return;
+  const antes = planParadoTexto();
+  const r = await chrome.runtime.sendMessage({ tipo: "planilhador-vivo" }).catch(() => null);
+  st.planRodando = typeof r?.rodando === "boolean" ? r.rodando : null;
+  if (planParadoTexto() !== antes) render(), avisarPopup();
+}
+setInterval(conferirPlanParado, 1e4);
+addEventListener("pagehide", () => void chrome.storage.session.remove("painelPlanilhador").catch(() => {
+}));
 async function desdeAtual() {
   const { opcoes } = await chrome.storage.local.get("opcoes").catch(() => ({}));
   return desdePlanilhar(opcoes?.planilharDesde);
@@ -956,13 +984,24 @@ function rodapeCorrigir(p, l, v, fonte, ocupado) {
     const b = document.getElementById("cr-ver-detalhes");
     if (b && d) b.setAttribute("aria-expanded", d.open ? "true" : "false"), b.textContent = d.open ? "Esconder detalhes ‹" : "Ver detalhes ›";
   };
-  return [el("div", { class: "gr-links" }, el("span", {}, el("button", { type: "button", class: "gr-link", id: "plan-marcar", text: "Marcar todas", disabled: ocupado, onclick: () => marcar2(true) }), el("span", { class: "gr-sep", "aria-hidden": "true", text: "·" }), el("button", { type: "button", class: "gr-link", id: "plan-desmarcar", text: "Desmarcar todas", disabled: ocupado, onclick: () => marcar2(false) })), el("button", { type: "button", class: "gr-link", id: "cr-ver-detalhes", "aria-expanded": aberto ? "true" : "false", "aria-controls": "cr-detalhes", text: aberto ? "Esconder detalhes ‹" : "Ver detalhes ›", onclick: alternar })), el("details", { class: "rf-grupo fraco gr-oculto", id: "cr-detalhes", "data-k": "cr-detalhes", open: aberto }, el("summary", {}, el("span", { text: "ver detalhes" })), el("div", { class: "rf-item", text: [l.titulo, l.lidoEm].filter(Boolean).join(" · ") }), ...l.itens.map((i) => el("div", { class: "rf-item" }, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("div", { text: t }))))), el("button", { class: "btn gr-gravar", id: "plan-gravar", text: p.gravando || (l.alerta ? "Gravar travado: leitura do ProStake antiga" : velhas ? "Gravar travado: leitura das casas antiga" : v.botao), disabled: ocupado || !v.n && !v.contagem.dados || !!l.alerta || velhas, onclick: gravarPlanilhador }), el("div", { class: "gr-nota", text: velhas ? "A leitura das casas tem mais de 30 min: clique de novo em Planilhar/Corrigir resultados na tela inicial." : l.alerta ? "Clique de novo no botão acima para ler o ProStake de agora." : "Grava só as marcadas. Para no 1º erro." })];
+  return [el("div", { class: "gr-links" }, el("span", {}, el("button", { type: "button", class: "gr-link", id: "plan-marcar", text: "Marcar todas", disabled: ocupado, onclick: () => marcar2(true) }), el("span", { class: "gr-sep", "aria-hidden": "true", text: "·" }), el("button", { type: "button", class: "gr-link", id: "plan-desmarcar", text: "Desmarcar todas", disabled: ocupado, onclick: () => marcar2(false) })), el("button", { type: "button", class: "gr-link", id: "cr-ver-detalhes", "aria-expanded": aberto ? "true" : "false", "aria-controls": "cr-detalhes", text: aberto ? "Esconder detalhes ‹" : "Ver detalhes ›", onclick: alternar })), el("details", { class: "rf-grupo fraco gr-oculto", id: "cr-detalhes", "data-k": "cr-detalhes", open: aberto }, el("summary", {}, el("span", { text: "ver detalhes" })), el("div", { class: "rf-item", text: [l.titulo, l.lidoEm].filter(Boolean).join(" · ") }), ...l.itens.map((i) => el("div", { class: "rf-item" }, el("b", { text: i.titulo }), ...i.linhas.map((t) => el("div", { text: t }))))), el("button", { class: "btn gr-gravar", id: "plan-gravar", text: p.gravando || (l.alerta ? "Gravar travado: leitura do ProStake antiga" : velhas ? "Gravar travado: leitura das casas antiga" : botaoComCasasNaoLidas(v.botao, casasNaoLidasPlan(st.planResumo?.paginas))), disabled: ocupado || !v.n && !v.contagem.dados || !!l.alerta || velhas, onclick: gravarPlanilhador }), el("div", { class: "gr-nota", text: velhas ? "A leitura das casas tem mais de 30 min: clique de novo em Planilhar/Corrigir resultados na tela inicial." : l.alerta ? "Clique de novo no botão acima para ler o ProStake de agora." : "Grava só as marcadas. Para no 1º erro." })];
 }
 function renderPlanilhador(cab, main, lendo) {
   const nome = st.planPedido.botao === "corrigir" ? "Corrigir resultados" : st.planPedido.botao === "conferir" ? "Conferir" : "Planilhar";
   cab.textContent = `Planilhador · ${nome}`;
   const voltar = el("button", { class: "lk", id: "plan-voltar", text: "Voltar ao resumo do Atualizar", onclick: () => (st.planVista = false, render()) });
   if (!planPronto()) {
+    const parado = planParadoTexto();
+    if (parado) {
+      const nova = el("button", { class: "btn", id: "plan-ler-de-novo", text: "Ler de novo", onclick: (e) => {
+        e.target.disabled = true;
+        chrome.runtime.sendMessage({ tipo: "planilhador-iniciar", botao: st.planPedido.botao }).then((x) => {
+          if (x && !x.ok) e.target.disabled = false, e.target.textContent = x.erro || "Não consegui começar";
+        }, (x) => (e.target.disabled = false, e.target.textContent = String(x?.message ?? x)));
+      } });
+      main.append(el("div", { class: "card oq", id: "plan-parado", role: "alert" }, el("div", { class: "mc-cartao er" }, el("span", { class: "oq-ponto er" }), el("div", { class: "oq-txt" }, el("b", { text: parado }), el("small", { text: "Nada foi gravado. Se repetir, me mande o texto acima." })))), el("div", { class: "vazio" }, nova, voltar));
+      return;
+    }
     const r = st.planResumo?.planilhador === st.planPedido.id ? st.planResumo : null;
     const txt = r ? "Lendo o ProStake…" : lendo ? `Lendo as apostas… ${st.progresso.feitas ?? 0} de ${st.progresso.total ?? "?"} páginas (em segundo plano)` : "Começando a leitura…";
     main.append(palcoCalmo(fraseCalma({ botao: ["corrigir", "conferir"].includes(st.planPedido.botao) ? st.planPedido.botao : "planilhar", fase: r ? "prostake" : "lendo" }), [txt, lendo ? detalhesCalma(st.progresso, nomesCasas()) : ""].filter(Boolean).join("\n"), r ? "prostake" : "lendo"), el("div", { class: "vazio" }, voltar));
@@ -970,7 +1009,8 @@ function renderPlanilhador(cab, main, lendo) {
   }
   const f = fontePlan();
   const falhas = (st.planResumo.paginas ?? []).filter((x) => x?.problema).map((x) => `${x.fonte === "prostake" ? "ProStake" : x.titulo || x.url}: ${x.problema}`);
-  main.append(el("div", { class: "sec", text: `${st.planResumo.reaproveitada ? "Usando o Atualizar" : "Leitura"} de ${dataCurta(st.planResumo.criadoEm)}` }), ...falhas.map((t) => el("div", { class: "rf-item aviso plan-falha", text: t })), cartaoPlanilhador(lendo, f), el("div", { class: "vazio" }, voltar));
+  const naoLida = avisoCasasNaoLidasPlan(casasNaoLidasPlan(st.planResumo.paginas));
+  main.append(...naoLida ? [el("div", { class: "card oq", id: "plan-casa-nao-lida" }, el("div", { class: "mc-cartao er" }, el("span", { class: "oq-ponto er" }), el("div", { class: "oq-txt" }, el("b", { text: naoLida.titulo }), el("small", { text: naoLida.detalhe }))))] : [], el("div", { class: "sec", text: `${st.planResumo.reaproveitada ? "Usando o Atualizar" : "Leitura"} de ${dataCurta(st.planResumo.criadoEm)}` }), ...falhas.map((t) => el("div", { class: "rf-item aviso plan-falha", text: t })), cartaoPlanilhador(lendo, f), el("div", { class: "vazio" }, voltar));
 }
 function entradaRelatorio() {
   const casas = st.grupos.filter((g) => g.casaId && casaDe(g)).map((g) => {
@@ -1377,6 +1417,7 @@ chrome.storage.onChanged.addListener((mud, area) => {
     render();
     autoPlanilhador();
   }
+  if (area === "session" && mud.planilhadorErro) st.planErro = mud.planilhadorErro.newValue ?? null, render(), avisarPopup();
   if (area === "local" && mud.resumoPlanilhador) {
     st.planResumo = mud.resumoPlanilhador.newValue ?? null;
     render();

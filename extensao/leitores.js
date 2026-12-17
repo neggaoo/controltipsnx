@@ -1,3 +1,7 @@
+var __defProp = Object.defineProperty;
+var __export = (target, all) => {
+  for (var name in all) __defProp(target, name, { get: all[name], enumerable: true });
+};
 var FalhaLeitura = class extends Error {
   constructor(tipo, detalhe) {
     super(detalhe);
@@ -27,10 +31,330 @@ function comOrdem(base2) {
     return `${b}:${n}`;
   });
 }
-var MESES = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+var MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+var SEMANA = { dom: 0, seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, "sáb": 6, sab: 6 };
+var STATUS = [[/^(Vitória|Ganhou|Ganha)$/i, "GREEN"], [/^(Derrota|Perdeu|Perdida)$/i, "RED"], [/^(Reembolso|Reembolsad[ao]|Anulad[ao]|Cancelad[ao])$/i, "VOID"], [/^(Sacad[ao]|Cash ?out|Saque antecipado)$/i, "CASHOUT"]];
+var RE_DATA = /^(dom|seg|ter|qua|qui|sex|sáb|sab)\.?,? (\d{1,2}) de (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.?$/i;
+var RE_DATA_HORA = /^(dom|seg|ter|qua|qui|sex|sáb|sab)\.?,? (\d{1,2}) de (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.? (\d{1,2}):(\d{2})$/i;
+var RE_HORA = /^(\d{1,2}):(\d{2})$/;
+var RE_ODD = /^(\d{1,4},\d{2,3})(?:\s+(\d{1,4},\d{2,3}))?$/;
+var RE_ODD_SO = /^\d{1,4},\d{2,3}$/;
+var RE_SACAR = /^(?:Sacar(?:\s+\d+\.\d{1,8})?|O saque não está disponível)$/;
+var RE_MINUTOS = /^(?:(\d{1,3})\s*min(?:\s*\d{1,2}\s*s)?|(\d{1,3})m\s*\d{1,2}s|(\d{1,2}):\d{2})$/i;
+var RE_AO_VIVO = /^Ao vivo$/i;
+var RE_PERIODO = /^(?:\d{1,2}[ºª°] (?:set|tempo|período|periodo|quarto|parte|inning|entrada|mapa|game)|Intervalo|Prorrogação|Pênaltis)$/i;
+var RE_VALOR = /^\d+\.\d{1,8}$/;
+var RE_MINUTO_JOGO = /^\d{1,3}'(?:\s*\+\s*\d{1,2}'?)?$/;
+var RE_MULTIPLA = /^Múltipla\b.*\b\d+ seleç(?:ões|ão)$/i;
+var RE_PROXIMA = /^Próxima Seleção:\s*(.+)$/i;
+var RE_FIM = /^(Anterior|Próximo|\d+ resultados?\b.*)$/;
+var RE_VAZIO = /nenhuma|não há|sem apostas|vazi[ao]/i;
+function fnv(s, semente = 2166136261) {
+  let h = semente;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+function anoDoEvento(dia, mes, diaSemana2, agora) {
+  const a = agora.getUTCFullYear();
+  const opcoes = [a - 1, a, a + 1].filter((ano) => new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay() === diaSemana2);
+  if (!opcoes.length) throw new FalhaLeitura("nao_reconhecido", "Data de aposta da Stake inválida (dia da semana não bate).");
+  opcoes.sort((x, y) => Math.abs(Date.UTC(x, mes - 1, dia) - agora.getTime()) - Math.abs(Date.UTC(y, mes - 1, dia) - agora.getTime()));
+  return opcoes[0];
+}
+var trecho = (s) => s === void 0 ? " — fim do texto" : `: "${s.length > 60 ? s.slice(0, 60) + "…" : s}"`;
+var valorStake = (s, campo) => {
+  if (!s || !RE_VALOR.test(s)) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (${campo})${trecho(s)}.`);
+  return Number(s);
+};
+var oddsDe = (s) => {
+  const m = s ? RE_ODD.exec(s) : null;
+  if (!m) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (odd)${trecho(s)}.`);
+  return [m[1], m[2]].filter((x) => !!x).map((x) => Number(x.replace(",", ".")));
+};
+var oddDe = (s) => oddsDe(s)[0];
+function dataHoraDe(s, op) {
+  const m = RE_DATA_HORA.exec(s);
+  if (!m) return null;
+  const dia = +m[2];
+  const mes = MESES[m[3].toLowerCase()];
+  return isoLocal(anoDoEvento(dia, mes, SEMANA[m[1].toLowerCase()], op.agora), mes, dia, +m[4], +m[5], op.fusoMinutos);
+}
+function lerMultipla(L, i, op) {
+  const fora7 = (o) => new FalhaLeitura("nao_reconhecido", `Múltipla da Stake fora do padrão (${o}).`);
+  const titulo = L[i];
+  let k = i + 1;
+  const resultado = STATUS.find(([re]) => re.test(L[k] ?? ""))?.[1];
+  let odd2;
+  if (resultado) k++;
+  else {
+    if (!RE_ODD_SO.test(L[k] ?? "")) throw fora7(`odd total${trecho(L[k])}`);
+    odd2 = Number(L[k].replace(",", "."));
+    k++;
+  }
+  const fim = resultado ? "Probabilidades" : "Aposta";
+  const eventos = [];
+  let data = null;
+  for (let n = 0; k < L.length && L[k] !== fim; k++, n++) {
+    if (n > 8) throw fora7(`sem "${fim}"`);
+    const prox = RE_PROXIMA.exec(L[k]);
+    const dh = dataHoraDe(prox ? prox[1] : L[k], op);
+    if (dh) data = dh;
+    else if (prox) throw fora7(`data da próxima seleção${trecho(L[k])}`);
+    else if (L[k] === "Mostrar combinações" || RE_AO_VIVO.test(L[k]) || RE_MINUTOS.test(L[k]) || RE_MINUTO_JOGO.test(L[k]) || RE_PERIODO.test(L[k])) continue;
+    else eventos.push(L[k]);
+    if (eventos.length > 1) throw fora7(`linha a mais${trecho(L[k])}`);
+  }
+  if (resultado) {
+    if (L[k] !== "Probabilidades") throw fora7("sem odd");
+    const os = oddsDe(L[k + 1]);
+    if (os.length !== 1) throw fora7(`duas odds${trecho(L[k + 1])}`);
+    odd2 = os[0];
+    k += 2;
+  }
+  if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw fora7(`Aposta/Pagamento${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}`);
+  const valorTxt = L[k + 1];
+  const valor = valorStake(valorTxt, "valor apostado");
+  const pagamento = valorStake(L[k + 3], "pagamento");
+  k += 4;
+  if (!(valor > 0)) throw fora7("valor zero");
+  if ((!resultado || resultado === "GREEN") && Math.abs(valor * odd2 - pagamento) > valor * 5e-3 + 0.01) throw fora7(`pagamento ${pagamento} não bate com ${valor} × ${odd2}`);
+  if (resultado === "RED" && pagamento > 0) throw fora7("perdida com pagamento");
+  if (resultado === "GREEN" && !(pagamento > 0)) throw fora7("ganha sem pagamento");
+  if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR.test(L[k + 1] ?? "") ? 2 : 1;
+  return { k, bruta: { chave: `stake:aposta:multipla:${fnv([titulo, odd2, valorTxt].join("|"))}`, descricao: eventos.length ? `${titulo} — ${eventos[0]}` : titulo, odd: odd2, valor: centavos(valor), moeda: "USD", data: data ?? op.agora.toISOString(), situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} } };
+}
+function lerAba(L, inicio, op) {
+  const brutas = [];
+  let i = inicio;
+  const comecaCartao = STATUS.some(([re]) => re.test(L[i + 2] ?? "")) || RE_ODD.test(L[i + 2] ?? "");
+  if (L[i] && !RE_FIM.test(L[i]) && RE_VAZIO.test(L[i]) && !comecaCartao) return brutas;
+  while (i < L.length && !RE_FIM.test(L[i])) {
+    if (RE_MULTIPLA.test(L[i])) {
+      const m = lerMultipla(L, i, op);
+      brutas.push(m.bruta);
+      i = m.k;
+      continue;
+    }
+    const selecao = L[i];
+    const mercado = L[i + 1] ?? "";
+    let k = i + 2;
+    let resultado;
+    let odd2;
+    let odds = [];
+    const st = STATUS.find(([re]) => re.test(L[k] ?? ""));
+    if (st) resultado = st[1];
+    else if (RE_ODD.test(L[k] ?? "")) {
+      odds = oddsDe(L[k]);
+      if (odds.length === 1 && RE_ODD_SO.test(L[k + 1] ?? "")) odds.push(oddDe(L[++k]));
+      odd2 = odds[0];
+    } else throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (status ou odd)${trecho(L[k])}. Use a aba "Esportes".`);
+    k++;
+    const contador = RE_MINUTOS.exec(L[k] ?? "");
+    if (contador) k++;
+    const minutos = contador ? +(contador[1] ?? contador[2] ?? contador[3]) : 0;
+    const soContador = !!contador && !RE_DATA_HORA.test(L[k] ?? "") && !RE_DATA.test(L[k] ?? "") && !RE_AO_VIVO.test(L[k] ?? "");
+    const aoVivo = soContador || RE_AO_VIVO.test(L[k] ?? "");
+    if (aoVivo && !soContador) {
+      k++;
+      for (let n = 0; n < 2 && (RE_MINUTO_JOGO.test(L[k] ?? "") || RE_PERIODO.test(L[k] ?? "")); n++) k++;
+    }
+    const junto = RE_DATA_HORA.exec(L[k] ?? "");
+    const dm = junto ?? RE_DATA.exec(L[k] ?? "");
+    const hm = junto ? [junto[0], junto[4], junto[5]] : RE_HORA.exec(L[k + 1] ?? "");
+    if (aoVivo) {
+    } else if (!dm || !hm) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (data/hora do evento)${trecho(dm ? L[k + 1] : L[k])}.`);
+    else k += junto ? 1 : 2;
+    const times = [];
+    while (k < L.length && L[k] !== "Aposta" && L[k] !== "Probabilidades") {
+      if (!/^\d+$/.test(L[k])) times.push(L[k]);
+      k++;
+      if (times.length > 2) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake fora do padrão (mais de dois participantes, múltipla?).");
+    }
+    if (!times.length) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake fora do padrão (evento).");
+    if (resultado) {
+      if (L[k] !== "Probabilidades") throw new FalhaLeitura("nao_reconhecido", `Aposta encerrada da Stake sem odd${trecho(L[k])}.`);
+      odds = oddsDe(L[k + 1]);
+      odd2 = odds[0];
+      k += 2;
+    }
+    if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (Aposta/Pagamento)${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}.`);
+    const valorTxt = L[k + 1];
+    const valor = valorStake(valorTxt, "valor apostado");
+    const pagamento = valorStake(L[k + 3], "pagamento");
+    k += 4;
+    if (odds.length > 1) {
+      const tol = valor * 5e-3 + 0.01;
+      const certa = resultado === "RED" || resultado === "CASHOUT" ? [] : odds.filter((o) => Math.abs(valor * o - pagamento) <= tol);
+      if (certa.length !== 1) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake com duas odds e nenhuma bate com o pagamento: "${odds.join(" / ")}".`);
+      odd2 = certa[0];
+    }
+    if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR.test(L[k + 1] ?? "") ? 2 : 1;
+    let data;
+    if (soContador) data = new Date(Math.floor(op.agora.getTime() / 6e4) * 6e4 + minutos * 6e4).toISOString();
+    else if (aoVivo || !dm || !hm) data = op.agora.toISOString();
+    else {
+      const dia = +dm[2];
+      const mes = MESES[dm[3].toLowerCase()];
+      const ano = anoDoEvento(dia, mes, SEMANA[dm[1].toLowerCase()], op.agora);
+      data = isoLocal(ano, mes, dia, +hm[1], +hm[2], op.fusoMinutos);
+    }
+    if (!(valor > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake com valor zero.");
+    if (resultado === "RED" && pagamento > 0) throw new FalhaLeitura("nao_reconhecido", "Aposta perdida da Stake com pagamento (meia derrota?): ainda não suportado.");
+    if (resultado === "GREEN" && !(pagamento > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta ganha da Stake sem pagamento.");
+    brutas.push({ chave: `stake:aposta:${aoVivo ? "aovivo" : data}:${fnv([...times, mercado, selecao, odd2, valorTxt].join("|"))}`, descricao: `${times.join(" x ")} — ${mercado}: ${selecao}`, odd: odd2, valor: centavos(valor), moeda: "USD", data, situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} });
+    i = k;
+  }
+  return brutas;
+}
+function lerApostasStake(linhas, op) {
+  const L = linhas.filter((l) => l !== "");
+  const apostas = [];
+  for (let j = 0; j + 2 < L.length; j++) {
+    if (L[j] !== "Arquivo" || L[j + 1] !== "Ativo" || L[j + 2] !== "Definido") continue;
+    const brutas = lerAba(L, j + 3, op);
+    const ids = comOrdem(brutas.map((b) => b.chave));
+    brutas.forEach(({ chave: _c, ...b }, n) => apostas.push({ idExterno: ids[n], ...b }));
+  }
+  return apostas;
+}
+var RE_USD = /^\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/;
+var RE_QUANDO = /^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?\s+(\d{1,2})\s+([A-Za-zÇç]{3})\.?$/i;
+var MESES2 = { jan: 1, fev: 2, feb: 2, mar: 3, abr: 4, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, set: 9, sep: 9, out: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
+var CABECALHO = [/^(INÍCIO|START)$/i, /^(SEU LADO - INFORMAÇÕES DO JOGO|YOUR SIDE - GAME INFO)$/i, /^(RISCO|RISK)$/i, /^(GANHO|WIN)$/i, /^(TIPO|TYPE)$/i, /^(ACEITA|ACCEPTED)$/i, /^INFO$/i];
+var RE_VAZIA = /^(Suas apostas ativas aparecerão aqui|Your active wagers will show up here)\.?$/i;
+var RE_RODAPE = /^© \d{4} four c bet/i;
+var RE_JOGO = /^(\d{1,7})\s+(.+?)\s+@\s+(\d{1,7})\s+(.+)$/;
+var RE_SELECAO = /^(.+?)\s+(\d{1,4}(?:\.\d{1,3})?)$/;
+var RE_PARTE = /^(F5|1H|2H|Q[1-4])\s+/i;
+var PARTES = { F5: " 5 entradas", "1H": " 1º tempo", "2H": " 2º tempo", Q1: " 1º quarto", Q2: " 2º quarto", Q3: " 3º quarto", Q4: " 4º quarto" };
+var dolar = (s) => {
+  const m = RE_USD.exec(s ?? "");
+  return m ? Number(`${m[1].replace(/,/g, "")}.${m[2] ?? "0"}`) : null;
+};
+var AVISO_GOLAZO_SEM_LISTA = "Golazo44: há apostas abertas, e o saldo certo só sai da página Apostas pendentes (golazo44.com/my-bets/active-wagers): o saldo não foi atualizado. Adicione ou leia essa página.";
+var AVISO_GOLAZO_ZERO = "Golazo44: a página mostrou saldo 0,00 (pode não ter carregado): o saldo não foi atualizado e as apostas abertas da extensão não foram fechadas. Leia de novo; se a conta zerou mesmo, ajuste o saldo à mão.";
+var folga = (v) => v > 100 ? 0.5 : 5e-3;
+function quando(s, agora, fusoMinutos) {
+  const m = RE_QUANDO.exec(s ?? "");
+  const mes = m ? MESES2[m[5].toLowerCase()] : void 0;
+  if (!m || !mes) return null;
+  const hora = m[3] ? Number(m[1]) % 12 + (/pm/i.test(m[3]) ? 12 : 0) : Number(m[1]);
+  const ano = agora.getUTCFullYear();
+  let melhor = null;
+  for (const a of [ano - 1, ano, ano + 1]) {
+    try {
+      const iso = isoLocal(a, mes, Number(m[4]), hora, Number(m[2]), fusoMinutos);
+      if (!melhor || Math.abs(Date.parse(iso) - agora.getTime()) < Math.abs(Date.parse(melhor) - agora.getTime())) melhor = iso;
+    } catch {
+    }
+  }
+  return melhor;
+}
+function mercadoDe(texto, times) {
+  const parte = RE_PARTE.exec(texto);
+  const sufixo = parte ? PARTES[parte[1].toUpperCase()] : "";
+  const s = texto.replace(RE_PARTE, "");
+  const total = /^(OVER|UNDER)\s+(\d+(?:\.\d+)?)$/i.exec(s);
+  if (total) return { mercado: `Total${sufixo}`, selecao: `${/over/i.test(total[1]) ? "Mais" : "Menos"} de ${total[2]}` };
+  const ehTime = (n) => !!times?.some((t) => t.toLowerCase() === n.toLowerCase());
+  const simNao = /^(SIM|YES|NÃO|NO)\s+(.+)$/i.exec(s);
+  if (simNao && !ehTime(s)) {
+    const alvo = /^(EMPATE|DRAW)$/i.test(simNao[2]) ? "Empate" : ehTime(simNao[2].replace(RE_PARTE, "")) ? simNao[2].replace(RE_PARTE, "") : null;
+    return alvo ? { mercado: `Resultado (1X2)${sufixo}`, selecao: /^(SIM|YES)$/i.test(simNao[1]) ? alvo : `Não ${alvo}` } : null;
+  }
+  if (ehTime(s)) return { mercado: `Vencedor${sufixo}`, selecao: s };
+  const hcp = /^(.+?)\s+([+-]\d+(?:\.\d+)?|0)$/.exec(s);
+  return hcp && ehTime(hcp[1]) ? { mercado: `Handicap${sufixo}`, selecao: `${hcp[1]} ${hcp[2]}` } : null;
+}
+function esporteSugerido(mercado, selecao) {
+  if (/^Resultado/.test(mercado)) return "Futebol";
+  const total = /^Total/.test(mercado) ? Number(/([\d.]+)$/.exec(selecao)?.[1]) : null;
+  return total != null && total < 20 ? "Futebol" : "Basquete";
+}
+var golazo = { id: "golazo", nome: "Golazo44", detectar(linhas, dica = {}) {
+  return /(^|\.)golazo44\.com$/i.test(dica.host ?? "") || linhas.some((l) => RE_RODAPE.test(l));
+}, ler(linhas, op, dica = {}) {
+  const cheias = linhas.filter((l) => l !== "").map((l) => l.replace(/\s+/g, " "));
+  const depoisDe = (re) => dolar(cheias[cheias.findIndex((l, i) => re.test(l) && dolar(cheias[i + 1]) !== null) + 1]);
+  const total = depoisDe(/^(Saldo|Balance)$/i);
+  const exposicao = depoisDe(/^(Exposição|Exposure)$/i);
+  if (total === null || exposicao === null) throw new FalhaLeitura("nao_reconhecido", 'Não achei o saldo e a exposição da Golazo44 ("Saldo" e "Exposição" no topo, com a conta logada).');
+  const saldoMenos = (preso) => ({ valor: centavos(total - preso), moeda: "USD" });
+  const avisos = [];
+  const base2 = { leitor: "golazo", nomeCasa: "Golazo44", saldo: exposicao === 0 && total > 0 ? saldoMenos(0) : null, transacoes: [], descartadas: 0, avisos };
+  const guia = /\/my-bets\/([a-z-]+)/i.exec(dica.url ?? "")?.[1].toLowerCase();
+  if (/^(open-offers|graded-)/.test(guia ?? "")) {
+    if (exposicao > 0) avisos.push(AVISO_GOLAZO_SEM_LISTA);
+    else if (total === 0) avisos.push(AVISO_GOLAZO_ZERO);
+    return { ...base2, apostas: [] };
+  }
+  const iCab = cheias.findIndex((_l, i) => CABECALHO.every((re, n) => re.test(cheias[i + n] ?? "")));
+  const rodape = cheias.some((l) => RE_RODAPE.test(l));
+  if (iCab < 0) {
+    const vazia = cheias.some((l) => RE_VAZIA.test(l));
+    if (vazia && exposicao === 0 && total > 0 && rodape) return { ...base2, apostas: [], abertasCompletas: [] };
+    if (total === 0 && exposicao === 0) avisos.push(AVISO_GOLAZO_ZERO);
+    else if (guia === "active-wagers" || vazia) avisos.push("Golazo44: a lista de Apostas pendentes não apareceu na página (ainda carregando?): nenhuma aposta foi lida. Leia a casa de novo.");
+    else if (exposicao > 0) avisos.push(AVISO_GOLAZO_SEM_LISTA);
+    return { ...base2, apostas: [] };
+  }
+  const lidas = [];
+  let ini = iCab + CABECALHO.length;
+  let soma2 = 0;
+  let folgaSoma = 0.02;
+  let quebrada = false;
+  for (let k = ini; k + 3 < cheias.length; k++) {
+    const risco = dolar(cheias[k]);
+    const ganho = dolar(cheias[k + 1]);
+    const aceita = quando(cheias[k + 3], op.agora, op.fusoMinutos);
+    if (!risco || !ganho || !aceita || Date.parse(aceita) > op.agora.getTime() + 10 * 6e4 || dolar(cheias[k + 2]) !== null) continue;
+    const sobra = cheias.slice(ini, k).map((l) => dolar(l) !== null).lastIndexOf(true);
+    if (sobra >= 0) quebrada = true;
+    const miolo = cheias.slice(ini + (sobra >= 0 ? sobra + 2 : 0), k);
+    ini = k + 4;
+    k += 3;
+    soma2 += risco + 0.01 * Math.min(risco, ganho);
+    folgaSoma += folga(risco) + 0.01;
+    const inicio = quando(miolo[0], op.agora, op.fusoMinutos);
+    const corpo = inicio ? miolo.slice(1) : miolo;
+    const iSel = corpo.findIndex((l) => {
+      const o = / @ /.test(l) ? NaN : Number(RE_SELECAO.exec(l)?.[2]);
+      return o > 1 && Math.abs(ganho - risco * (o - 1)) <= risco * 6e-4 + folga(ganho) + folga(risco) * (o - 1) + 5e-3;
+    });
+    const ms = iSel >= 0 ? RE_SELECAO.exec(corpo[iSel]) : null;
+    const odd2 = ms ? Number(ms[2]) : null;
+    const depois = iSel >= 0 ? corpo.slice(iSel + 1) : corpo;
+    const iJogo = depois.findIndex((l) => RE_JOGO.test(l));
+    const mj = iJogo >= 0 ? RE_JOGO.exec(depois[iJogo]) : null;
+    const nome = (s) => (inicio ? s : s.replace(/\s+\d{1,3}$/, "")).replace(RE_PARTE, "").trim();
+    const times = mj ? [nome(mj[4]), nome(mj[2])] : null;
+    const m = ms && times ? mercadoDe(ms[1], times) : null;
+    const etiqueta = iJogo > 0 ? depois.slice(0, iJogo).join(" ") : "";
+    const jogo = times ? times.join(" x ") : "";
+    const mostrado = corpo.join(" · ").slice(0, 200) || "linha sem os dados do jogo";
+    const mercado = m ? `${m.mercado}${etiqueta ? ` (${etiqueta})` : ""}` : mostrado;
+    const basquete = /\bbasket/i.test(corpo.join(" "));
+    const nums = /(?:^|\s)(\d{3,7})\s+\D.*?@\s+(\d{3,7})\s/.exec(depois.join(" "));
+    lidas.push({ chave: `golazo:bet:${fnv(`${nums ? `${nums[1]}-${nums[2]}` : ""}|${ms ? corpo[iSel] : ""}|${aceita}|${risco}|${ganho}`)}:${risco.toFixed(2)}`, aposta: { descricao: (m ? `${jogo} — ${mercado}: ${m.selecao}` : `${jogo ? `${jogo} — ` : ""}${mostrado}`).slice(0, 300), odd: odd2, valor: centavos(risco), moeda: "USD", data: aceita, dataDaAposta: true, situacao: "ABERTA", planilhar: { jogo, times, mercado, selecao: m?.selecao ?? "", odd: odd2, inicio: inicio ?? aceita, ...inicio ? {} : { inicioEstimado: true }, esporte: m && basquete ? "Basquete" : null, ...m && !basquete ? { esporteSugerido: esporteSugerido(m.mercado, m.selecao) } : {}, multipla: false, ...m ? {} : { naoReconhecido: mostrado } } } });
+  }
+  const ids = comOrdem(lidas.map((l) => l.chave));
+  const apostas = lidas.map((l, i) => ({ idExterno: ids[i], ...l.aposta }));
+  const resto = cheias.slice(ini);
+  const inteira = apostas.length > 0 && !quebrada && rodape && !resto.some((l) => dolar(l) !== null || RE_JOGO.test(l) || RE_QUANDO.test(l));
+  if (!inteira) avisos.push(`Golazo44: a lista de Apostas pendentes não foi lida inteira (linha fora do padrão ou página ainda carregando)${exposicao > 0 ? ": o saldo não foi atualizado" : ""}. Confira as apostas na casa.`);
+  const semMercado = apostas.filter((a) => a.planilhar?.naoReconhecido).length;
+  if (semMercado) avisos.push(`Golazo44: ${semMercado} aposta(s) com mercado que ainda não reconheço: contam no Em apostas, mas planilhe à mão.`);
+  if (inteira && exposicao - soma2 > folgaSoma) avisos.push(`Golazo44: a exposição da casa (US$ ${exposicao.toFixed(2)}) é maior que a das apostas pendentes lidas (US$ ${soma2.toFixed(2)} com a taxa): confira se há ordem em aberto.`);
+  if (total === 0 && soma2 > 0) throw new FalhaLeitura("nao_reconhecido", "A Golazo44 mostrou saldo 0,00 com apostas pendentes: o topo da página ainda não tinha carregado. Leia a casa de novo.");
+  return { ...base2, saldo: inteira ? saldoMenos(soma2 - exposicao > folgaSoma ? soma2 : exposicao) : null, apostas, ...inteira ? { abertasCompletas: apostas.map((a) => ({ idExterno: a.idExterno, descricao: a.descricao, valor: a.valor, odd: a.odd, data: a.data })) } : {} };
+} };
+var MESES3 = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 var RE_FEITA = /^(?:(?:SINGLE|COMBO|MULTI|SYSTEM|EXPRESS)\s+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4}),? (\d{1,2}):(\d{2})(?:\s+([A-Z][A-Z ]+))?$/;
 var RE_STAKE_LINHA = /^Stake\s+\$?\s*([\d,]+\.\d{2})\s*\$?$/;
-var RE_VALOR = /^\$?\s*([\d,]+\.\d{2})\s*\$?$/;
+var RE_VALOR2 = /^\$?\s*([\d,]+\.\d{2})\s*\$?$/;
 var RE_SITUACAO = /^(OPEN|WON|LOST|CASHED OUT|CASHOUT|VOID|REFUND|CANCELLED|CANCELED)$/;
 var RE_TIPO = /^(SINGLE|COMBO|MULTI|SYSTEM|EXPRESS)$/;
 function ehCabecalho(linhas, i) {
@@ -42,7 +366,7 @@ function ehCabecalho(linhas, i) {
   };
   return /^(SINGLE|COMBO|MULTI|SYSTEM|EXPRESS)\s/.test(linhas[i]) || m[6] || RE_TIPO.test(vizinha(-1)) || RE_SITUACAO.test(vizinha(1)) ? m : null;
 }
-var RE_VAZIA = /^(No bets|You have no (open )?bets|There are no bets|No open bets)/i;
+var RE_VAZIA2 = /^(No bets|You have no (open )?bets|There are no bets|No open bets)/i;
 function ehMyBetsDuel(dica = {}) {
   if (!/(^|\.)duel\.[a-z]+$/i.test(dica.host ?? "")) return false;
   return /[?&]bt-path=(\/|%2F)bets/i.test(dica.url ?? "") || ["open", "settled"].includes((dica.aba ?? "").trim().toLowerCase());
@@ -73,16 +397,16 @@ var duelAbertas = { id: "duel-abertas", nome: "Duel (My Bets)", detectar(_linhas
     for (let k = 0; k < corpo.length && valor == null; k++) {
       const s = RE_STAKE_LINHA.exec(corpo[k]);
       if (s) valor = centavos(numeroEn(s[1]));
-      else if (corpo[k] === "Stake" && RE_VALOR.test(corpo[k + 1] ?? "")) valor = centavos(numeroEn(RE_VALOR.exec(corpo[k + 1])[1]));
+      else if (corpo[k] === "Stake" && RE_VALOR2.test(corpo[k + 1] ?? "")) valor = centavos(numeroEn(RE_VALOR2.exec(corpo[k + 1])[1]));
     }
     if (valor == null || !(valor > 0)) throw new FalhaLeitura("nao_reconhecido", `Cartão da lista ${nomeLista} da Duel sem o Stake.`);
     const [, mes, dia, ano, h, mi] = m;
-    const data = isoLocal(+ano, MESES[mes], +dia, +h, +mi, op.fusoMinutos);
+    const data = isoLocal(+ano, MESES3[mes], +dia, +h, +mi, op.fusoMinutos);
     if (settled) encerradas.push({ valor, data, perdida: situacao === "LOST" });
     else abertas.push({ valor, data });
     i = fim;
   }
-  if (!abertas.length && !encerradas.length && !linhas.some((l) => RE_VAZIA.test(l))) {
+  if (!abertas.length && !encerradas.length && !linhas.some((l) => RE_VAZIA2.test(l))) {
     throw new FalhaLeitura("nao_reconhecido", `Não achei a lista de apostas ${settled ? "encerradas" : "abertas"} da Duel (o quadro do sportsbook não veio no texto).`);
   }
   if (settled) return { leitor: "duel", nomeCasa: "Duel", saldo: null, transacoes: [], apostas: [], encerradasParaCruzar: encerradas, descartadas: 0, avisos: [`My Bets da Duel: ${encerradas.length} aposta(s) encerrada(s) lida(s) (Settled) — usadas para decidir o Payout "-".`] };
@@ -92,12 +416,12 @@ var STATUS_OK = /^(Complete|Completed|Confirmed|Success|Successful)$/i;
 var STATUS_PENDENTE = /^(Pending|Processing|Awaiting.*|Confirming)$/i;
 var STATUS_DESCARTA = /^(Failed|Cancelled|Canceled|Rejected|Expired|Declined)$/i;
 var VALOR = /^\$([\d,]+\.\d{2})$/;
-var RE_DATA = /^(\d{2})\/(\d{2})\/(\d{2})$/;
-var RE_HORA = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
+var RE_DATA2 = /^(\d{2})\/(\d{2})\/(\d{2})$/;
+var RE_HORA2 = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
 var RE_BET_ID = /^\d{4,12}$/;
 function dataHora(d, h, fusoMinutos) {
-  const dm = RE_DATA.exec(d ?? "");
-  const hm = RE_HORA.exec(h ?? "");
+  const dm = RE_DATA2.exec(d ?? "");
+  const hm = RE_HORA2.exec(h ?? "");
   if (!dm || !hm) return null;
   if (+hm[1] < 1 || +hm[1] > 12) throw new FalhaLeitura("nao_reconhecido", "Hora inválida na Duel.");
   const hora = +hm[1] % 12 + (hm[3] === "PM" ? 12 : 0);
@@ -231,195 +555,6 @@ var duel = { id: "duel", nome: "Duel", detectar(linhas, dica = {}) {
   const apostas = lerApostasDuel(linhas, op, avisos);
   return { leitor: "duel", nomeCasa: "Duel", saldo, transacoes, apostas, descartadas, avisos };
 } };
-var MESES2 = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
-var SEMANA = { dom: 0, seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, "sáb": 6, sab: 6 };
-var STATUS = [[/^(Vitória|Ganhou|Ganha)$/i, "GREEN"], [/^(Derrota|Perdeu|Perdida)$/i, "RED"], [/^(Reembolso|Reembolsad[ao]|Anulad[ao]|Cancelad[ao])$/i, "VOID"], [/^(Sacad[ao]|Cash ?out|Saque antecipado)$/i, "CASHOUT"]];
-var RE_DATA2 = /^(dom|seg|ter|qua|qui|sex|sáb|sab)\.?,? (\d{1,2}) de (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.?$/i;
-var RE_DATA_HORA = /^(dom|seg|ter|qua|qui|sex|sáb|sab)\.?,? (\d{1,2}) de (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.? (\d{1,2}):(\d{2})$/i;
-var RE_HORA2 = /^(\d{1,2}):(\d{2})$/;
-var RE_ODD = /^(\d{1,4},\d{2,3})(?:\s+(\d{1,4},\d{2,3}))?$/;
-var RE_ODD_SO = /^\d{1,4},\d{2,3}$/;
-var RE_SACAR = /^(?:Sacar(?:\s+\d+\.\d{1,8})?|O saque não está disponível)$/;
-var RE_MINUTOS = /^(?:(\d{1,3})\s*min(?:\s*\d{1,2}\s*s)?|(\d{1,3})m\s*\d{1,2}s|(\d{1,2}):\d{2})$/i;
-var RE_AO_VIVO = /^Ao vivo$/i;
-var RE_PERIODO = /^(?:\d{1,2}[ºª°] (?:set|tempo|período|periodo|quarto|parte|inning|entrada|mapa|game)|Intervalo|Prorrogação|Pênaltis)$/i;
-var RE_VALOR2 = /^\d+\.\d{1,8}$/;
-var RE_MINUTO_JOGO = /^\d{1,3}'(?:\s*\+\s*\d{1,2}'?)?$/;
-var RE_MULTIPLA = /^Múltipla\b.*\b\d+ seleç(?:ões|ão)$/i;
-var RE_PROXIMA = /^Próxima Seleção:\s*(.+)$/i;
-var RE_FIM = /^(Anterior|Próximo|\d+ resultados?\b.*)$/;
-var RE_VAZIO = /nenhuma|não há|sem apostas|vazi[ao]/i;
-function fnv(s, semente = 2166136261) {
-  let h = semente;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0");
-}
-function anoDoEvento(dia, mes, diaSemana, agora) {
-  const a = agora.getUTCFullYear();
-  const opcoes = [a - 1, a, a + 1].filter((ano) => new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay() === diaSemana);
-  if (!opcoes.length) throw new FalhaLeitura("nao_reconhecido", "Data de aposta da Stake inválida (dia da semana não bate).");
-  opcoes.sort((x, y) => Math.abs(Date.UTC(x, mes - 1, dia) - agora.getTime()) - Math.abs(Date.UTC(y, mes - 1, dia) - agora.getTime()));
-  return opcoes[0];
-}
-var trecho = (s) => s === void 0 ? " — fim do texto" : `: "${s.length > 60 ? s.slice(0, 60) + "…" : s}"`;
-var valorStake = (s, campo) => {
-  if (!s || !RE_VALOR2.test(s)) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (${campo})${trecho(s)}.`);
-  return Number(s);
-};
-var oddsDe = (s) => {
-  const m = s ? RE_ODD.exec(s) : null;
-  if (!m) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (odd)${trecho(s)}.`);
-  return [m[1], m[2]].filter((x) => !!x).map((x) => Number(x.replace(",", ".")));
-};
-var oddDe = (s) => oddsDe(s)[0];
-function dataHoraDe(s, op) {
-  const m = RE_DATA_HORA.exec(s);
-  if (!m) return null;
-  const dia = +m[2];
-  const mes = MESES2[m[3].toLowerCase()];
-  return isoLocal(anoDoEvento(dia, mes, SEMANA[m[1].toLowerCase()], op.agora), mes, dia, +m[4], +m[5], op.fusoMinutos);
-}
-function lerMultipla(L, i, op) {
-  const fora6 = (o) => new FalhaLeitura("nao_reconhecido", `Múltipla da Stake fora do padrão (${o}).`);
-  const titulo = L[i];
-  let k = i + 1;
-  const resultado = STATUS.find(([re]) => re.test(L[k] ?? ""))?.[1];
-  let odd2;
-  if (resultado) k++;
-  else {
-    if (!RE_ODD_SO.test(L[k] ?? "")) throw fora6(`odd total${trecho(L[k])}`);
-    odd2 = Number(L[k].replace(",", "."));
-    k++;
-  }
-  const fim = resultado ? "Probabilidades" : "Aposta";
-  const eventos = [];
-  let data = null;
-  for (let n = 0; k < L.length && L[k] !== fim; k++, n++) {
-    if (n > 8) throw fora6(`sem "${fim}"`);
-    const prox = RE_PROXIMA.exec(L[k]);
-    const dh = dataHoraDe(prox ? prox[1] : L[k], op);
-    if (dh) data = dh;
-    else if (prox) throw fora6(`data da próxima seleção${trecho(L[k])}`);
-    else if (L[k] === "Mostrar combinações" || RE_AO_VIVO.test(L[k]) || RE_MINUTOS.test(L[k]) || RE_MINUTO_JOGO.test(L[k]) || RE_PERIODO.test(L[k])) continue;
-    else eventos.push(L[k]);
-    if (eventos.length > 1) throw fora6(`linha a mais${trecho(L[k])}`);
-  }
-  if (resultado) {
-    if (L[k] !== "Probabilidades") throw fora6("sem odd");
-    const os = oddsDe(L[k + 1]);
-    if (os.length !== 1) throw fora6(`duas odds${trecho(L[k + 1])}`);
-    odd2 = os[0];
-    k += 2;
-  }
-  if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw fora6(`Aposta/Pagamento${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}`);
-  const valorTxt = L[k + 1];
-  const valor = valorStake(valorTxt, "valor apostado");
-  const pagamento = valorStake(L[k + 3], "pagamento");
-  k += 4;
-  if (!(valor > 0)) throw fora6("valor zero");
-  if ((!resultado || resultado === "GREEN") && Math.abs(valor * odd2 - pagamento) > valor * 5e-3 + 0.01) throw fora6(`pagamento ${pagamento} não bate com ${valor} × ${odd2}`);
-  if (resultado === "RED" && pagamento > 0) throw fora6("perdida com pagamento");
-  if (resultado === "GREEN" && !(pagamento > 0)) throw fora6("ganha sem pagamento");
-  if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR2.test(L[k + 1] ?? "") ? 2 : 1;
-  return { k, bruta: { chave: `stake:aposta:multipla:${fnv([titulo, odd2, valorTxt].join("|"))}`, descricao: eventos.length ? `${titulo} — ${eventos[0]}` : titulo, odd: odd2, valor: centavos(valor), moeda: "USD", data: data ?? op.agora.toISOString(), situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} } };
-}
-function lerAba(L, inicio, op) {
-  const brutas = [];
-  let i = inicio;
-  const comecaCartao = STATUS.some(([re]) => re.test(L[i + 2] ?? "")) || RE_ODD.test(L[i + 2] ?? "");
-  if (L[i] && !RE_FIM.test(L[i]) && RE_VAZIO.test(L[i]) && !comecaCartao) return brutas;
-  while (i < L.length && !RE_FIM.test(L[i])) {
-    if (RE_MULTIPLA.test(L[i])) {
-      const m = lerMultipla(L, i, op);
-      brutas.push(m.bruta);
-      i = m.k;
-      continue;
-    }
-    const selecao = L[i];
-    const mercado = L[i + 1] ?? "";
-    let k = i + 2;
-    let resultado;
-    let odd2;
-    let odds = [];
-    const st = STATUS.find(([re]) => re.test(L[k] ?? ""));
-    if (st) resultado = st[1];
-    else if (RE_ODD.test(L[k] ?? "")) {
-      odds = oddsDe(L[k]);
-      if (odds.length === 1 && RE_ODD_SO.test(L[k + 1] ?? "")) odds.push(oddDe(L[++k]));
-      odd2 = odds[0];
-    } else throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (status ou odd)${trecho(L[k])}. Use a aba "Esportes".`);
-    k++;
-    const contador = RE_MINUTOS.exec(L[k] ?? "");
-    if (contador) k++;
-    const minutos = contador ? +(contador[1] ?? contador[2] ?? contador[3]) : 0;
-    const soContador = !!contador && !RE_DATA_HORA.test(L[k] ?? "") && !RE_DATA2.test(L[k] ?? "") && !RE_AO_VIVO.test(L[k] ?? "");
-    const aoVivo = soContador || RE_AO_VIVO.test(L[k] ?? "");
-    if (aoVivo && !soContador) {
-      k++;
-      for (let n = 0; n < 2 && (RE_MINUTO_JOGO.test(L[k] ?? "") || RE_PERIODO.test(L[k] ?? "")); n++) k++;
-    }
-    const junto = RE_DATA_HORA.exec(L[k] ?? "");
-    const dm = junto ?? RE_DATA2.exec(L[k] ?? "");
-    const hm = junto ? [junto[0], junto[4], junto[5]] : RE_HORA2.exec(L[k + 1] ?? "");
-    if (aoVivo) {
-    } else if (!dm || !hm) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (data/hora do evento)${trecho(dm ? L[k + 1] : L[k])}.`);
-    else k += junto ? 1 : 2;
-    const times = [];
-    while (k < L.length && L[k] !== "Aposta" && L[k] !== "Probabilidades") {
-      if (!/^\d+$/.test(L[k])) times.push(L[k]);
-      k++;
-      if (times.length > 2) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake fora do padrão (mais de dois participantes, múltipla?).");
-    }
-    if (!times.length) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake fora do padrão (evento).");
-    if (resultado) {
-      if (L[k] !== "Probabilidades") throw new FalhaLeitura("nao_reconhecido", `Aposta encerrada da Stake sem odd${trecho(L[k])}.`);
-      odds = oddsDe(L[k + 1]);
-      odd2 = odds[0];
-      k += 2;
-    }
-    if (L[k] !== "Aposta" || L[k + 2] !== "Pagamento") throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake fora do padrão (Aposta/Pagamento)${trecho(L[k] !== "Aposta" ? L[k] : L[k + 2])}.`);
-    const valorTxt = L[k + 1];
-    const valor = valorStake(valorTxt, "valor apostado");
-    const pagamento = valorStake(L[k + 3], "pagamento");
-    k += 4;
-    if (odds.length > 1) {
-      const tol = valor * 5e-3 + 0.01;
-      const certa = resultado === "RED" || resultado === "CASHOUT" ? [] : odds.filter((o) => Math.abs(valor * o - pagamento) <= tol);
-      if (certa.length !== 1) throw new FalhaLeitura("nao_reconhecido", `Aposta da Stake com duas odds e nenhuma bate com o pagamento: "${odds.join(" / ")}".`);
-      odd2 = certa[0];
-    }
-    if (!resultado && RE_SACAR.test(L[k] ?? "")) k += L[k] === "Sacar" && RE_VALOR2.test(L[k + 1] ?? "") ? 2 : 1;
-    let data;
-    if (soContador) data = new Date(Math.floor(op.agora.getTime() / 6e4) * 6e4 + minutos * 6e4).toISOString();
-    else if (aoVivo || !dm || !hm) data = op.agora.toISOString();
-    else {
-      const dia = +dm[2];
-      const mes = MESES2[dm[3].toLowerCase()];
-      const ano = anoDoEvento(dia, mes, SEMANA[dm[1].toLowerCase()], op.agora);
-      data = isoLocal(ano, mes, dia, +hm[1], +hm[2], op.fusoMinutos);
-    }
-    if (!(valor > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta da Stake com valor zero.");
-    if (resultado === "RED" && pagamento > 0) throw new FalhaLeitura("nao_reconhecido", "Aposta perdida da Stake com pagamento (meia derrota?): ainda não suportado.");
-    if (resultado === "GREEN" && !(pagamento > 0)) throw new FalhaLeitura("nao_reconhecido", "Aposta ganha da Stake sem pagamento.");
-    brutas.push({ chave: `stake:aposta:${aoVivo ? "aovivo" : data}:${fnv([...times, mercado, selecao, odd2, valorTxt].join("|"))}`, descricao: `${times.join(" x ")} — ${mercado}: ${selecao}`, odd: odd2, valor: centavos(valor), moeda: "USD", data, situacao: resultado ? "ENCERRADA" : "ABERTA", ...resultado ? { resultado, retorno: centavos(pagamento) } : {} });
-    i = k;
-  }
-  return brutas;
-}
-function lerApostasStake(linhas, op) {
-  const L = linhas.filter((l) => l !== "");
-  const apostas = [];
-  for (let j = 0; j + 2 < L.length; j++) {
-    if (L[j] !== "Arquivo" || L[j + 1] !== "Ativo" || L[j + 2] !== "Definido") continue;
-    const brutas = lerAba(L, j + 3, op);
-    const ids = comOrdem(brutas.map((b) => b.chave));
-    brutas.forEach(({ chave: _c, ...b }, n) => apostas.push({ idExterno: ids[n], ...b }));
-  }
-  return apostas;
-}
 var STATUS_OK2 = /^(Bem-Sucedido|Concluído|Completo|Confirmado)$/i;
 var STATUS_PENDENTE2 = /^(Pendente|Processando|Em andamento|Aguardando.*|Em análise)$/i;
 var STATUS_DESCARTA2 = /^(Falhou|Falha|Cancelado|Cancelada|Recusado|Recusada|Expirado|Expirada|Rejeitado|Rejeitada)$/i;
@@ -528,7 +663,7 @@ var CASAS_LUMOS = [{ leitor: "augebet", nome: "Augebet", dominio: "auge.bet" }, 
 var reDominio = (d) => new RegExp(`(^|\\.)${d.replace(/[.]/g, "\\.")}$`, "i");
 var casaLumos = (host) => CASAS_LUMOS.find((c) => reDominio(c.dominio).test(host)) ?? null;
 var ehSiteLumos = (host) => casaLumos(host) !== null;
-var SITES_COM_LEITOR = [{ leitor: "stake", site: /(^|\.)stake\./i }, { leitor: "duel", site: /(^|\.)duel\.[a-z]+$/i }, { leitor: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i }, { leitor: "roobet", site: /(^|\.)roobet\.[a-z]+$/i }, ...CASAS_LUMOS.map((c) => ({ leitor: c.leitor, site: reDominio(c.dominio) })), { leitor: "p2p", site: /(^|\.)p2p\.me$/i }, { leitor: "oddsturbo", site: /(^|\.)oddsturbo\.com$/i }, { leitor: "velvetspin", site: /(^|\.)velvetspin\.[a-z]+$/i }];
+var SITES_COM_LEITOR = [{ leitor: "stake", site: /(^|\.)stake\./i }, { leitor: "duel", site: /(^|\.)duel\.[a-z]+$/i }, { leitor: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i }, { leitor: "roobet", site: /(^|\.)roobet\.[a-z]+$/i }, ...CASAS_LUMOS.map((c) => ({ leitor: c.leitor, site: reDominio(c.dominio) })), { leitor: "p2p", site: /(^|\.)p2p\.me$/i }, { leitor: "oddsturbo", site: /(^|\.)oddsturbo\.com$/i }, { leitor: "velvetspin", site: /(^|\.)velvetspin\.[a-z]+$/i }, { leitor: "golazo", site: /(^|\.)golazo44\.com$/i }];
 var temLeitorDoSite = (host) => SITES_COM_LEITOR.some((x) => x.site.test(host.replace(/^www\./i, "")) || x.site.test(host));
 var NUM_BR = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})$/;
 function leitorLumos(casa, rodape) {
@@ -624,7 +759,7 @@ var roobet = { id: "roobet", nome: "Roobet", detectar(linhas, dica = {}) {
     let i = iBets + 4;
     if (linhas[i] === "DETAILS") i++;
     let n = 0;
-    let soma = 0;
+    let soma2 = 0;
     const brutas = [];
     const restantes = [...dica.detalhes ?? []].filter((d) => d && Array.isArray(d.linha) && typeof d.texto === "string");
     let naoBate = 0;
@@ -644,7 +779,7 @@ var roobet = { id: "roobet", nome: "Roobet", detectar(linhas, dica = {}) {
       const v = LUCRO.exec(linhas[i + 3] ?? "");
       if (!jogo || RE_DATA3.test(jogo) || !RE_MOEDA.test(moeda) || !v) throw new FalhaLeitura("nao_reconhecido", "Linha da lista de apostas da Roobet fora do padrão.");
       const lucro = (v[1] ? -1 : 1) * centavos(numeroEn(v[2]));
-      soma += lucro;
+      soma2 += lucro;
       const k = restantes.findIndex((d) => sem(d.linha[0] ?? "") === sem(linhas[i]) && d.linha.some((c) => LUCRO.test(c.trim()) && sem(c) === sem(linhas[i + 3])));
       let det = null;
       if (k >= 0) {
@@ -676,7 +811,7 @@ var roobet = { id: "roobet", nome: "Roobet", detectar(linhas, dica = {}) {
     if (naoBate) avisos.push(`Roobet: ${naoBate} janela(s) de detalhes (i) não bate(m) com a linha (Payout − Bet Amount ≠ PROFIT), essas entraram pelo PROFIT.`);
     descartadas += brutas.length - validas.length;
     if (n) {
-      const s = centavos(soma);
+      const s = centavos(soma2);
       const faltam = validas.length - completas;
       avisos.push(`Apostas da Roobet${pag ? ` (${pag})` : ""}: ${n} lida(s), resultado ${s < 0 ? "-" : "+"}US$ ${Math.abs(s).toFixed(2)} (pelo PROFIT); ${completas} com o valor apostado pelo (i)` + (faltam ? `; ${faltam} sem o (i) (já completas na extensão, ou o (i) não abriu): pelo PROFIT — ganhas sem o valor apostado, perdidas com o valor perdido.` : "."));
     }
@@ -731,7 +866,7 @@ var roobet = { id: "roobet", nome: "Roobet", detectar(linhas, dica = {}) {
   if (!saldo) avisos.push("Não achei o saldo da Roobet nesta página.");
   return { leitor: "roobet", nomeCasa: "Roobet", saldo, transacoes, apostas, descartadas, avisos };
 } };
-var MESES3 = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+var MESES4 = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 var MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 var NUM = String.raw`\d{1,3}(?:[. ]\d{3})*,\d{2}|\d+,\d{2}`;
 var RE_APOSTA = new RegExp(String.raw`^Aposta\s*\/\s*(Possível vitória|Ganhos)(?![A-Za-zÀ-ú])`, "i");
@@ -753,7 +888,7 @@ function mesDe(txt2) {
   const t = txt2.toLowerCase().replace(/\.$/, "");
   const longo = MESES_LONGOS.indexOf(t);
   if (longo >= 0) return longo + 1;
-  const curto = MESES3.indexOf(t.slice(0, 3));
+  const curto = MESES4.indexOf(t.slice(0, 3));
   if (curto >= 0 && (t.length === 3 || MESES_LONGOS[curto].startsWith(t))) return curto + 1;
   throw new FalhaLeitura("nao_reconhecido", `Mês desconhecido na 1win ("${txt2}").`);
 }
@@ -877,7 +1012,7 @@ var umWin = { id: "1win", nome: "1win", detectar(brutas, dica = {}) {
   return { leitor: "1win", nomeCasa: "1win", saldo, transacoes, apostas, descartadas, avisos };
 } };
 var NUM_BR2 = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})$/;
-var MESES4 = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+var MESES5 = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
 var ehSiteP2P = (host) => /(^|\.)p2p\.me$/i.test(host);
 function reais(l) {
   const m = /^R\$\s?(.+)$/.exec(l);
@@ -913,14 +1048,14 @@ var p2p = { id: "p2p", nome: "P2P", detectar(linhas, dica = {}) {
     const dia = bloco.map((l) => /^(\d{1,2}) ([a-zç]{3})\.? (\d{4})$/i.exec(l)).find(Boolean);
     const usdc = bloco.map((l) => /^([+-])\s?([\d.,]+) USDC$/.exec(l)).find(Boolean);
     const brl3 = bloco.map(reais).find((v) => v != null);
-    const diaPassou = !!dia && (op.agora ?? /* @__PURE__ */ new Date()).getTime() >= Date.parse(isoLocal(Number(dia[3]), MESES4[dia[2].toLowerCase()] ?? 12, Number(dia[1]), 0, 0, op.fusoMinutos)) + 24 * 36e5;
+    const diaPassou = !!dia && (op.agora ?? /* @__PURE__ */ new Date()).getTime() >= Date.parse(isoLocal(Number(dia[3]), MESES5[dia[2].toLowerCase()] ?? 12, Number(dia[1]), 0, 0, op.fusoMinutos)) + 24 * 36e5;
     const soComprovante = diaPassou && !compra && pronto(bloco[0] ?? "") && /^\d{1,2} [a-zç]{3}\.? \d{4}$/i.test(bloco[1] ?? "");
     if (!soComprovante && !/^Conclu[íi]da/i.test(situacao)) {
       descartadas++;
       avisos.push(`P2P: ordem ${id} "${situacao.slice(0, 30)}" (não concluída) ficou de fora.`);
       continue;
     }
-    const mes = dia ? MESES4[dia[2].toLowerCase()] : void 0;
+    const mes = dia ? MESES5[dia[2].toLowerCase()] : void 0;
     if (!dia || !mes || !usdc || brl3 == null) throw new FalhaLeitura("nao_reconhecido", `P2P: ordem ${id} fora do padrão (dia, USDC ou R$).`);
     if (usdc[1] === "+" !== compra) throw new FalhaLeitura("nao_reconhecido", `P2P: ordem ${id} com o sinal do USDC trocado.`);
     const valor = centavos(numeroEn(usdc[2]));
@@ -1256,7 +1391,10 @@ var oddsturbo = { id: "oddsturbo", nome: "OddsTurbo", detectar(linhas, dica = {}
   const apostas = brutas.flatMap((b, k) => !b.multipla && chavesCompletas.has(chave(b.selecao, b.valor, b.retorno)) ? [] : [{ idExterno: ids[k], descricao: descricaoCurta(b.selecao), odd: oddMostrada(b.retorno, b.valor), valor: b.valor, moeda: "BRL", data, dataDaAposta: true, situacao: "ABERTA", planilhar: { jogo: b.selecao, times: null, mercado: b.selecao, selecao: b.selecao, odd: oddMostrada(b.retorno, b.valor), inicio: data, esporte: "Futebol", multipla: b.multipla, inicioEstimado: true } }]);
   const bilhetes = bilhetesTransacoes(cheias);
   const abertasCompletas = abertasDaAba(dica.aba, cheias, lidos, linhasLidos, completas, brutas, chave);
-  return { leitor: "oddsturbo", nomeCasa: "OddsTurbo", saldo, transacoes: [], apostas: [...completas, ...apostas, ...encerradas], descartadas: 0, avisos, ...bilhetes.length ? { bilhetes } : {}, ...abertasCompletas ? { abertasCompletas } : {} };
+  const iMeio = cheias.findIndex((l, i) => l === "MINHAS APOSTAS" && cheias[i + 1] === "Em Aberto" && cheias[i + 2] === "Resolvidas");
+  const vazia = !abertasCompletas && dica.aba === "Em Aberto" && iMeio >= 0 && !lidos.length && !brutas.length && !cheias.includes("EM ABERTO") && !cheias.slice(iMeio).some((l) => RE_CABECA_JUNTA.test(l) || RE_CABECA_QUALQUER.test(l) || RE_APOSTA2.test(l));
+  const finais = abertasCompletas ?? (vazia && dica.semAbertasConfirmada ? [] : void 0);
+  return { leitor: "oddsturbo", nomeCasa: "OddsTurbo", saldo, transacoes: [], apostas: [...completas, ...apostas, ...encerradas], descartadas: 0, avisos, ...bilhetes.length ? { bilhetes } : {}, ...finais ? { abertasCompletas: finais } : vazia ? { listaVazia: true } : {} };
 } };
 var NUM3 = String.raw`(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})`;
 var RE_REAIS = new RegExp(String.raw`^R\$\s?${NUM3}$`);
@@ -1266,7 +1404,7 @@ var RE_ID2 = /^ID\s+(\S.{0,60})$/;
 var RE_ODD2 = /^(\d{1,4}),(\d{2,3})$/;
 var RE_INICIO = /^·\s*(\d{2})\/(\d{2})\s*·\s*(\d{1,2}):(\d{2})$/;
 var RE_PLACAR = /^\d{1,3}\s*[:x-]\s*\d{1,3}(\s*\([^()]{1,30}\)|\s+(prorr|pr|p[eê]n|p[eê]naltis|ot|et|aet|ft|p[oó]s-prorroga[cç][aã]o)\.?)*$/i;
-var RE_JOGO = /\s+vs\.?\s+/i;
+var RE_JOGO2 = /\s+vs\.?\s+/i;
 var RE_RETORNO2 = /^(Retorno(\s+(potencial|obtido|pago|total))?|Ganhos?|Prêmio|Pagamento|Valor pago)$/i;
 var RE_ODD_TOTAL = /^Odds? total$/i;
 var RE_TRANSACOES = /^(Transações|Histórico de transações|Extrato|Depósitos e saques)$/i;
@@ -1290,8 +1428,8 @@ function selecoesDe(miolo, anoFeita, mesFeita, fusoMinutos) {
     if (!mo || j - ini < 1) continue;
     const mercado = miolo[j + 1];
     const jogo = miolo[j + 2];
-    if (!mercado || !jogo || !RE_JOGO.test(jogo)) continue;
-    const ts = jogo.split(RE_JOGO).map((x) => x.trim());
+    if (!mercado || !jogo || !RE_JOGO2.test(jogo)) continue;
+    const ts = jogo.split(RE_JOGO2).map((x) => x.trim());
     if (ts.length !== 2 || !ts[0] || !ts[1]) return null;
     const times = [ts[0], ts[1]];
     let selecao = miolo.slice(ini, j).join(" ").trim();
@@ -1321,13 +1459,14 @@ function selecoesDe(miolo, anoFeita, mesFeita, fusoMinutos) {
 }
 var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica = {}) {
   return /(^|\.)velvetspin\.[a-z]+$/i.test(dica.host ?? "") || linhas.some((l) => /^© \d{4} VELVETSPIN\b/i.test(l));
-}, ler(linhas, op) {
+}, ler(linhas, op, dica = {}) {
   const cheias = linhas.filter((l) => l !== "");
   const iDep = cheias.indexOf("Depositar");
   const ms = iDep > 0 ? RE_REAIS.exec(cheias[iDep - 1]) : null;
   if (!ms) throw new FalhaLeitura("nao_reconhecido", 'Não achei o saldo da Velvetspin ("R$" logo antes de "Depositar").');
   const saldo = { valor: reais2(ms), moeda: "BRL" };
   const apostas = [];
+  const extras = {};
   const naoReconhecidas = /* @__PURE__ */ new Map();
   const avisos = [];
   let foraDoPadrao = 0;
@@ -1367,7 +1506,7 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
       continue;
     }
     const vv = reais2(mv), oo = odd(mo), rr = reais2(mr);
-    const bate = sit === "ABERTA" || (sit === "GREEN" ? Math.abs(vv * oo - rr) <= vv * 5e-3 + 0.01 : sit === "VOID" ? Math.abs(rr - vv) <= 0.01 : sit === "RED" ? rr === 0 : rr >= 0 && rr <= vv * oo + 0.01);
+    const bate = sit === "ABERTA" || (sit === "GREEN" ? rr - vv * oo >= -(vv * 5e-3 + 0.01) && rr - vv * oo <= vv * 0.01 + 0.01 : sit === "VOID" ? Math.abs(rr - vv) <= 0.01 : sit === "RED" ? rr === 0 : rr >= 0 && rr <= vv * oo + 0.01);
     if (!bate) {
       foraDoPadrao++;
       naoReconhecida(id, tipo, sit, iAposta, i, feitaEm);
@@ -1386,6 +1525,7 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
     const descricao = descricaoCurta2(sels.map((s) => `${s.times.join(" x ")} — ${s.mercado}: ${s.selecao}`).join(" + "));
     const esporte = esporteDoTexto(s0.mercado, jogo) ?? (/prorroga/i.test(s0.mercado) ? null : "Futebol");
     const aberta = sit === "ABERTA";
+    if (sels.length > 1) extras[`velvetspin:bet:${id}`] = { pernas: sels.map((s) => ({ jogo: s.times.join(" x "), mercado: s.mercado, selecao: s.selecao })) };
     apostas.push({ idExterno: `velvetspin:bet:${id}`, descricao, odd: oddTotal, valor, moeda: "BRL", data: feitaEm, dataDaAposta: true, ...aberta ? { situacao: "ABERTA" } : { situacao: "ENCERRADA", resultado: sit, retorno }, ...!aberta && s0.inicio ? { inicioJogo: sels.map((s) => s.inicio).filter(Boolean).sort().at(-1) } : {}, planilhar: { jogo, times: s0.times, mercado: s0.mercado, selecao: s0.selecao, odd: oddTotal, inicio: s0.inicio ?? feitaEm, esporte, ...esporte == null && /prorroga/i.test(s0.mercado) ? { esporteSugerido: "Basquete" } : {}, multipla, ...s0.inicio ? {} : { inicioEstimado: true } } });
   }
   if (foraDoPadrao) avisos.push(`${foraDoPadrao} aposta(s) da Velvetspin não foram lidas (cartão fora do padrão): aparecem no Planilhar como "mercado não reconhecido".`);
@@ -1395,7 +1535,9 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
   const nAb = iAb >= 0 && /^\d{1,4}$/.test(cheias[iAb + 1] ?? "") ? Number(cheias[iAb + 1]) : null;
   const abertas = apostas.filter((a) => a.situacao === "ABERTA");
   const abertasCompletas = nAb !== null && !foraDoPadrao && nAb === abertas.length && cheias.includes("MINHAS APOSTAS") && (nAb > 0 || apostas.length > 0) ? abertas.map((a) => ({ idExterno: a.idExterno, descricao: a.descricao, valor: a.valor, odd: a.odd, data: a.data })) : void 0;
-  return { leitor: "velvetspin", nomeCasa: "Velvetspin", saldo, transacoes: [], apostas, descartadas: 0, avisos, ...abertasCompletas ? { abertasCompletas } : {}, ...soPlanilhar.length ? { soPlanilhar } : {} };
+  const vazia = !abertasCompletas && iAb >= 0 && cheias.includes("MINHAS APOSTAS") && !foraDoPadrao && !abertas.length && (nAb === 0 || nAb === null && cheias[iAb + 1] === "Resolvidas");
+  const finais = abertasCompletas ?? (vazia && dica.semAbertasConfirmada ? [] : void 0);
+  return { leitor: "velvetspin", nomeCasa: "Velvetspin", saldo, transacoes: [], apostas, ...Object.keys(extras).length ? { extras } : {}, descartadas: 0, avisos, ...finais ? { abertasCompletas: finais } : vazia ? { listaVazia: true } : {}, ...soPlanilhar.length ? { soPlanilhar } : {} };
   function naoReconhecida(id, tipo, sit, iAposta, iId, feitaEm) {
     if (naoReconhecidas.has(id)) return;
     const fimMiolo = iAposta > iId ? iAposta : Math.min(cheias.length, iId + 12);
@@ -1404,15 +1546,15 @@ var velvetspin = { id: "velvetspin", nome: "Velvetspin", detectar(linhas, dica =
     const doCartao = iAposta > iId && prox < 0;
     const mv = doCartao ? RE_REAIS.exec(cheias[iAposta + 1] ?? "") : null;
     const mo = doCartao && RE_ODD_TOTAL.test(cheias[iAposta + 2] ?? "") ? RE_ODD2.exec(cheias[iAposta + 3] ?? "") : null;
-    const linhaJogo = miolo.find((x) => RE_JOGO.test(x)) ?? "";
-    const ts = linhaJogo.split(RE_JOGO).map((x) => x.trim());
+    const linhaJogo = miolo.find((x) => RE_JOGO2.test(x)) ?? "";
+    const ts = linhaJogo.split(RE_JOGO2).map((x) => x.trim());
     const times = ts.length === 2 && ts[0] && ts[1] ? [ts[0], ts[1]] : null;
     const mostrado = descricaoCurta2(miolo.filter((x) => x !== linhaJogo && x !== "·").join(" · ")).slice(0, 200) || "cartão sem os dados do jogo";
     const valor = mv ? reais2(mv) : 0;
     naoReconhecidas.set(id, { idExterno: `velvetspin:bet:${id}`, descricao: descricaoCurta2(`${times ? `${times.join(" x ")} — ` : ""}${mostrado}`), odd: mo ? odd(mo) : null, valor, moeda: "BRL", data: feitaEm ?? op.agora.toISOString(), dataDaAposta: true, situacao: sit === "ABERTA" ? "ABERTA" : "ENCERRADA", planilhar: { jogo: times ? times.join(" x ") : "", times, mercado: mostrado, selecao: "", odd: mo ? odd(mo) : null, inicio: null, esporte: null, multipla: !/^simples$/i.test(tipo), naoReconhecido: mostrado } });
   }
 } };
-var LEITORES = [stake, duel, duelAbertas, umWin, roobet, augebet, jogai, p2p, oddsturbo, velvetspin];
+var LEITORES = [stake, duel, duelAbertas, umWin, roobet, augebet, jogai, p2p, oddsturbo, velvetspin, golazo];
 function lerPagina(texto, opcoes = {}, dica = {}) {
   const linhas = linhasDe(texto);
   const candidatos = LEITORES.filter((l) => l.detectar(linhas, dica));
@@ -1477,8 +1619,8 @@ function montar(b, moedaEsperada) {
   const t0 = Array.isArray(c0) ? c0.map((x) => obj(x)?.name).filter((x) => typeof x === "string" && !!x.trim()) : [];
   const sp = obj(obj(s0.desc)?.sport);
   const ini0 = Number(obj(s0.desc)?.scheduled);
-  const planilhar = { jogo: nomes(s0), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: String(s0.market_name ?? ""), selecao: String(s0.outcome_name ?? ""), odd: Math.round((odd2 > 1.001 || sels.length > 1 ? odd2 : Number(s0.k) > 1.001 ? Number(s0.k) : odd2) * 1e3) / 1e3, inicio: inicios.length ? new Date(Math.min(...inicios) * 1e3).toISOString() : Number.isFinite(ini0) && ini0 > 0 ? new Date(ini0 * 1e3).toISOString() : null, esporte: typeof sp?.name === "string" && sp.name ? sp.name : null, multipla: sels.length > 1, ...status === "half_won" ? { meia: "MEIO_GREEN" } : status === "half_lost" ? { meia: "MEIO_RED" } : {} };
-  return { id, status, aberta, valor: centavos(valor), retorno: retorno === null ? null : centavos(retorno), odd: Math.round(odd2 * 1e3) / 1e3, feitaEm: Math.round(ts * 1e3), descricao: descricao.slice(0, 300), inicioJogo, planilhar };
+  const planilhar2 = { jogo: nomes(s0), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: String(s0.market_name ?? ""), selecao: String(s0.outcome_name ?? ""), odd: Math.round((odd2 > 1.001 || sels.length > 1 ? odd2 : Number(s0.k) > 1.001 ? Number(s0.k) : odd2) * 1e3) / 1e3, inicio: inicios.length ? new Date(Math.min(...inicios) * 1e3).toISOString() : Number.isFinite(ini0) && ini0 > 0 ? new Date(ini0 * 1e3).toISOString() : null, esporte: typeof sp?.name === "string" && sp.name ? sp.name : null, multipla: sels.length > 1, ...status === "half_won" ? { meia: "MEIO_GREEN" } : status === "half_lost" ? { meia: "MEIO_RED" } : {} };
+  return { id, status, aberta, valor: centavos(valor), retorno: retorno === null ? null : centavos(retorno), odd: Math.round(odd2 * 1e3) / 1e3, feitaEm: Math.round(ts * 1e3), descricao: descricao.slice(0, 300), inicioJogo, planilhar: planilhar2, ...sels.length > 1 ? { pernas: sels.map((s) => ({ jogo: nomes(s), mercado: String(s.market_name ?? ""), selecao: String(s.outcome_name ?? "") })) } : {} };
 }
 function listas(respostas, moeda, ignorar) {
   return respostas.filter((r) => r.operacao === OP_BETBY && !r.falhou).map((r) => {
@@ -1506,19 +1648,21 @@ function lerMyBetsBetby(respostas, moeda, op = {}) {
   const porId = /* @__PURE__ */ new Map();
   for (const l of ls) for (const a of l.apostas) if (!porId.get(a.id) || !a.aberta) porId.set(a.id, a);
   const soAbertas = ls.filter((l) => l.apostas.length > 0 && l.apostas.every((a) => a.aberta) && l.count !== null);
-  const ultima = soAbertas.at(-1);
+  const ultima2 = soAbertas.at(-1);
   let completa = null;
-  if (ultima) {
+  if (ultima2) {
     const uniao = /* @__PURE__ */ new Map();
-    for (const l of soAbertas) if (l.count === ultima.count) for (const a of l.apostas) uniao.set(a.id, a);
-    if (uniao.size === ultima.count) completa = [...uniao.values()];
+    for (const l of soAbertas) if (l.count === ultima2.count) for (const a of l.apostas) uniao.set(a.id, a);
+    if (uniao.size === ultima2.count) completa = [...uniao.values()];
   }
   const ultimaResposta = ls.at(-1);
   if (!completa && op.abaOpen && ultimaResposta && ls.every((l) => l.count === 0 && l.apostas.length === 0) && ign.n === 0) completa = [];
+  if (!completa && op.abertasETodas && ign.n === 0 && ls.some((l) => l.count === 0 && !l.apostas.length) && ls.some((l) => l.apostas.length) && ls.every((l) => l.apostas.every((a) => !a.aberta))) completa = [];
   const abertasCompletas = completa ? completa.filter((a) => porId.get(a.id)?.aberta) : null;
   const counts = ls.map((l) => l.count).filter((c) => c !== null);
   return { apostas: [...porId.values()], abertasCompletas, viu: ls.length > 0, contagem: counts.length ? Math.max(...counts) : null, ignorados: ign.n };
 }
+var extrasBetby = (apostas, id) => Object.fromEntries(apostas.map((a) => [id(a), { feitaEm: new Date(a.feitaEm).toISOString(), ...a.pernas ? { pernas: a.pernas } : {} }]));
 function paraApostaLida(a, prefixo, moeda) {
   const base2 = { chave: `${prefixo}:bet:${a.id}`, descricao: a.descricao, valor: a.valor, moeda, data: minutoIso(a.feitaEm), dataDaAposta: true, planilhar: a.planilhar };
   if (a.aberta) return { ...base2, odd: a.odd, situacao: "ABERTA" };
@@ -1535,7 +1679,7 @@ var OPERACOES_AUGEBET = [OP_AUGEBET_TX, OP_BETBY];
 var obj2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
 var minutoIso2 = (ms) => new Date(ms - ms % 6e4).toISOString();
 function lerRedeAugebet(respostas, casa = casaLumos("auge.bet")) {
-  const fora6 = (o) => new FalhaLeitura("nao_reconhecido", `Resposta da ${casa.nome} fora do padrão (${o}).`);
+  const fora7 = (o) => new FalhaLeitura("nao_reconhecido", `Resposta da ${casa.nome} fora do padrão (${o}).`);
   const perdida = respostas.find((r) => r.falhou && OPERACOES_AUGEBET.includes(r.operacao));
   if (perdida) throw new FalhaLeitura("nao_reconhecido", `A escuta não conseguiu copiar uma resposta da ${casa.nome} (${perdida.operacao}).`);
   if (!respostas.some((r) => OPERACOES_AUGEBET.includes(r.operacao))) throw new FalhaLeitura("nao_reconhecido", `A escuta da ${casa.nome} não trouxe transações nem apostas.`);
@@ -1545,10 +1689,10 @@ function lerRedeAugebet(respostas, casa = casaLumos("auge.bet")) {
   for (const r of respostas) {
     if (r.operacao !== OP_AUGEBET_TX) continue;
     const lista = obj2(obj2(r.corpo)?.transactions)?.data;
-    if (!Array.isArray(lista)) throw fora6("lista de transações");
+    if (!Array.isArray(lista)) throw fora7("lista de transações");
     for (const x of lista) {
       const t = obj2(x);
-      if (!t || typeof t.id !== "number" && typeof t.id !== "string") throw fora6("transação");
+      if (!t || typeof t.id !== "number" && typeof t.id !== "string") throw fora7("transação");
       porId.set(String(t.id), t);
     }
   }
@@ -1556,16 +1700,16 @@ function lerRedeAugebet(respostas, casa = casaLumos("auge.bet")) {
   let naoPagas = 0;
   for (const [id, t] of porId) {
     const tipo = t.type === "deposit" ? "DEPOSITO" : t.type === "withdraw" || t.type === "withdrawal" ? "SAQUE" : null;
-    if (!tipo) throw fora6(`tipo de transação "${String(t.type)}"`);
-    const valor = centavos(numTexto(t.amount, "valor da transação", fora6));
+    if (!tipo) throw fora7(`tipo de transação "${String(t.type)}"`);
+    const valor = centavos(numTexto(t.amount, "valor da transação", fora7));
     const ms = typeof t.created_at === "string" ? Date.parse(t.created_at) : NaN;
-    if (!Number.isFinite(ms)) throw fora6("data da transação");
+    if (!Number.isFinite(ms)) throw fora7("data da transação");
     if (t.status === 0) {
       if (Date.now() - ms < 48 * 36e5) naoPagas++;
       descartadas++;
       continue;
     }
-    if (t.status !== 1) throw fora6(`situação de transação "${String(t.status)}"`);
+    if (t.status !== 1) throw fora7(`situação de transação "${String(t.status)}"`);
     if (!(valor > 0)) {
       descartadas++;
       continue;
@@ -1573,10 +1717,10 @@ function lerRedeAugebet(respostas, casa = casaLumos("auge.bet")) {
     transacoes.push({ idExterno: `${casa.leitor}:${tipo}:${id}`, tipo, valor, moeda: "BRL", data: minutoIso2(ms), statusCasa: "CONCLUIDO" });
   }
   if (naoPagas) avisos.push(`${naoPagas} transação(ões) da ${casa.nome} sem pagamento confirmado (situação 0) ficaram de fora.`);
-  const mb = lerMyBetsBetby(respostas, "R$");
+  const mb = lerMyBetsBetby(respostas, "R$", { abertasETodas: true });
   const apostas = comIds(mb.apostas.map((a) => paraApostaLida(a, casa.leitor, "BRL")));
   const abertasCompletas = mb.abertasCompletas?.map((a) => ({ idExterno: `${casa.leitor}:bet:${a.id}:1`, descricao: a.descricao, valor: a.valor, odd: a.odd, data: minutoIso2(a.feitaEm) }));
-  return { leitor: casa.leitor, nomeCasa: casa.nome, saldo: null, transacoes, apostas, descartadas, avisos, ...abertasCompletas ? { abertasCompletas } : {} };
+  return { leitor: casa.leitor, nomeCasa: casa.nome, saldo: null, transacoes, apostas, ...mb.apostas.length ? { extras: extrasBetby(mb.apostas, (a) => `${casa.leitor}:bet:${a.id}:1`) } : {}, descartadas, avisos, ...abertasCompletas ? { abertasCompletas } : {} };
 }
 var ehSiteAugebet = ehSiteLumos;
 var OP_DUEL_TX = "duel:transacoes";
@@ -1701,11 +1845,13 @@ function lerRedeDuel(respostas, op) {
   }
   const abertasCompletas = abertasParaCruzar && mb.abertasCompletas ? mb.abertasCompletas.map((x) => ({ idExterno: `duel:ticket:${x.id}`, descricao: x.descricao, valor: x.valor, odd: x.odd, data: new Date(x.feitaEm).toISOString() })) : void 0;
   if (encerradasParaCruzar.length && ehAll) avisos.push(`My Bets da Duel: ${encerradasParaCruzar.length} aposta(s) encerrada(s) lida(s) pela escuta, usadas para decidir o Payout "-".`);
-  const conta = contaDe("duel", respostas.filter((r) => r.operacao === OP_DUEL_TX).flatMap((r) => {
+  const donos = (campo) => contaDe("duel", respostas.filter((r) => r.operacao === OP_DUEL_TX).flatMap((r) => {
     const l = obj3(r.corpo)?.data;
-    return Array.isArray(l) ? l.map((x) => obj3(x)?.user_id) : [];
+    return Array.isArray(l) ? l.map((x) => obj3(x)?.[campo]) : [];
   }));
-  return { leitor: "duel", nomeCasa: "Duel", saldo: null, transacoes, apostas, ...conta ? { conta } : {}, ...abertasParaCruzar ? { abertasParaCruzar, abertasCompletas } : {}, ...encerradasParaCruzar.length ? { encerradasParaCruzar } : {}, ...todasMyBets ? { todasMyBets } : {}, descartadas, avisos };
+  const conta = donos("user_id");
+  const login = donos("login");
+  return { leitor: "duel", nomeCasa: "Duel", saldo: null, transacoes, apostas, ...mb.apostas.length ? { extras: extrasBetby(mb.apostas, (a) => `duel:ticket:${a.id}`) } : {}, ...conta ? { conta } : {}, ...login ? { login } : {}, ...abertasParaCruzar ? { abertasParaCruzar, abertasCompletas } : {}, ...encerradasParaCruzar.length ? { encerradasParaCruzar } : {}, ...todasMyBets ? { todasMyBets } : {}, descartadas, avisos };
 }
 function minutoDaTransacaoDuel(idExterno) {
   return /^(duel:(?:DEPOSITO|SAQUE):\d{4}-\d{2}-\d{2}T\d{2}:\d{2}):/.exec(idExterno)?.[1] ?? null;
@@ -1733,7 +1879,7 @@ var txt = (v, o) => {
   if (typeof v !== "string" || !v.trim()) throw fora3(o);
   return v.trim();
 };
-var quando = (v, o) => {
+var quando2 = (v, o) => {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   if (!Number.isFinite(t)) throw fora3(o);
   return t;
@@ -1764,7 +1910,7 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
   const pernas = b.outcomes.map((o) => {
     const fx = obj4(o.fixture);
     if (!fx) throw fora3("seleção sem evento");
-    return { fx, inicio: quando(obj4(fx.data)?.startTime, "início do evento"), mercado: txt(obj4(o.market)?.name, "mercado"), selecao: txt(obj4(o.outcome)?.name, "seleção"), status: String(o.status ?? "") };
+    return { fx, inicio: quando2(obj4(fx.data)?.startTime, "início do evento"), mercado: txt(obj4(o.market)?.name, "mercado"), selecao: txt(obj4(o.outcome)?.name, "seleção"), status: String(o.status ?? "") };
   });
   const sp = obj4(obj4(obj4(obj4(pernas[0].fx.tournament)?.category)?.sport));
   const esporte = typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null;
@@ -1792,8 +1938,10 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
     return null;
   }
   const t0 = participantes(pernas[0].fx);
-  const planilhar = { jogo: t0.join(" x "), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: pernas[0].mercado, selecao: pernas[0].selecao, odd: odd2, inicio: new Date(Math.min(...pernas.map((p) => p.inicio))).toISOString(), esporte, multipla: pernas.length > 1 };
-  const base2 = { chave, descricao, odd: odd2, valor: centavos(valor), moeda: "USD", data, planilhar };
+  const planilhar2 = { jogo: t0.join(" x "), times: t0.length === 2 ? [t0[0], t0[1]] : null, mercado: pernas[0].mercado, selecao: pernas[0].selecao, odd: odd2, inicio: new Date(Math.min(...pernas.map((p) => p.inicio))).toISOString(), esporte, multipla: pernas.length > 1 };
+  const feita = typeof b.createdAt === "string" || typeof b.createdAt === "number" ? new Date(b.createdAt).getTime() : NaN;
+  const extra = { ...typeof b.id === "string" && b.id ? { betId: b.id.slice(0, 60) } : {}, ...Number.isFinite(feita) ? { feitaEm: new Date(feita).toISOString() } : {}, ...pernas.length > 1 ? { pernas: pernas.map((p) => ({ jogo: participantes(p.fx).join(" x "), mercado: p.mercado, selecao: p.selecao })) } : {} };
+  const base2 = { chave, extra, descricao, odd: odd2, valor: centavos(valor), moeda: "USD", data, planilhar: planilhar2 };
   if (!encerrada) return { ...base2, situacao: "ABERTA" };
   const status = txt(b.status, "status da aposta");
   if (STATUS_AGUARDANDO.has(status)) return null;
@@ -1805,7 +1953,8 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
     pagamento = valor;
   } else if (status === "settled" || status === "settledManual") {
     const promo = obj4(b.promotionBet);
-    if (promo && pagamento > 0) {
+    const anuladaPelaStake = status === "settledManual" && Math.abs(pagamento - valor) <= 5e-3 && promo?.status !== "settled";
+    if (promo && pagamento > 0 && !anuladaPelaStake) {
       if (promo.status !== "settled") {
         avisos.push(`Aposta ganha com odd turbinada (${nome}) ficou de fora: o bônus da Stake ainda não foi pago.`);
         return null;
@@ -1817,11 +1966,11 @@ function montar2(b, encerrada, avisos, soPlanilhar) {
     else if (Math.abs(pagamento - valor) <= 5e-3) resultado = "VOID";
     else if (pagamento > valor) {
       resultado = "GREEN";
-      if (pernas.length === 1 && Math.abs(pagamento - valor * (1 + odd2) / 2) <= 0.011 && Math.abs(pagamento - valor * odd2) > 0.011) planilhar.meia = "MEIO_GREEN";
+      if (pernas.length === 1 && Math.abs(pagamento - valor * (1 + odd2) / 2) <= 0.011 && Math.abs(pagamento - valor * odd2) > 0.011) planilhar2.meia = "MEIO_GREEN";
     } else {
       avisos.push(`Aposta com pagamento parcial (${nome}: ${valor.toFixed(2)} → ${pagamento.toFixed(2)}) ficou de fora, lance à mão.`);
       if (soPlanilhar && pernas.length === 1 && Math.abs(pagamento - valor / 2) <= 0.011) {
-        soPlanilhar.push({ ...base2, planilhar: { ...planilhar, meia: "MEIO_RED" }, situacao: "ENCERRADA", resultado: "CASHOUT", retorno: centavos(pagamento), ...fim() });
+        soPlanilhar.push({ ...base2, planilhar: { ...planilhar2, meia: "MEIO_RED" }, situacao: "ENCERRADA", resultado: "CASHOUT", retorno: centavos(pagamento), ...fim() });
       }
       return null;
     }
@@ -1864,7 +2013,7 @@ function lerTransacoes2(respostas, op, avisos) {
         descartadas++;
         continue;
       }
-      const quandoFoi = quando(t.createdAt, "data da transação");
+      const quandoFoi = quando2(t.createdAt, "data da transação");
       brutas.push({ dia: diaLocal(quandoFoi, op.fusoMinutos), valorTxt: valor.toFixed(8), valor: centavos(valor), t: quandoFoi, status: st });
     }
     brutas.sort((a, b) => b.t - a.t);
@@ -1944,6 +2093,7 @@ function lerRedeStake(respostas, op) {
   for (const id of encerradas.keys()) abertas.delete(id);
   const apostas = [];
   const soPlanilharBrutas = [];
+  const extras = {};
   let aguardando = 0;
   let abertaDeFora = false;
   for (const [lista, encerrada] of [[abertas, false], [encerradas, true]]) {
@@ -1962,7 +2112,7 @@ function lerRedeStake(respostas, op) {
       else descartadas++;
     }
     const ids = comOrdem(brutas.map((b) => b.chave));
-    brutas.forEach(({ chave: _c, ...b }, n) => apostas.push({ idExterno: ids[n], ...b }));
+    brutas.forEach(({ chave: _c, extra, ...b }, n) => (extras[ids[n]] = extra, apostas.push({ idExterno: ids[n], ...b })));
     if (ids.some((id) => !id.endsWith(":1"))) avisos.push("Há apostas idênticas (mesmo jogo, mercado, odd e valor) na Stake: confira se todas entraram.");
   }
   if (aguardando) avisos.push(`${aguardando} aposta(s) a Stake ainda está fechando: entram na próxima leitura.`);
@@ -1973,9 +2123,10 @@ function lerRedeStake(respostas, op) {
   if (!saldo && !listouAbertas && !listouEncerradas && !listouTx) throw new FalhaLeitura("nao_reconhecido", "A escuta da Stake não trouxe saldo, apostas nem transações.");
   const abertasCompletas = listaCompleta && !abertaDeFora ? apostas.filter((a) => a.situacao === "ABERTA").map((a) => ({ idExterno: a.idExterno, descricao: a.descricao, valor: a.valor, odd: a.odd ?? null, data: a.data })) : void 0;
   const idsSo = comOrdem(soPlanilharBrutas.map((b) => b.chave));
-  const soPlanilhar = soPlanilharBrutas.map(({ chave: _c, ...b }, n) => ({ idExterno: idsSo[n], ...b }));
+  const soPlanilhar = soPlanilharBrutas.map(({ chave: _c, extra, ...b }, n) => (extras[idsSo[n]] = extra, { idExterno: idsSo[n], ...b }));
   const conta = contaDe("stake", uteis.map((r) => usuario(r)?.id));
-  return { leitor: "stake", nomeCasa: "Stake", saldo, transacoes: tx.transacoes, apostas, ...abertasCompletas ? { abertasCompletas } : {}, ...conta ? { conta } : {}, ...soPlanilhar.length ? { soPlanilhar } : {}, descartadas, avisos };
+  const login = contaDe("stake", uteis.map((r) => usuario(r)?.login));
+  return { leitor: "stake", nomeCasa: "Stake", saldo, transacoes: tx.transacoes, apostas, ...Object.keys(extras).length ? { extras } : {}, ...abertasCompletas ? { abertasCompletas } : {}, ...conta ? { conta } : {}, ...login ? { login } : {}, ...soPlanilhar.length ? { soPlanilhar } : {}, descartadas, avisos };
 }
 function mesmaApostaStake(a, b) {
   const ka = chaveGemeaStake(a.descricao);
@@ -2096,7 +2247,7 @@ var ESTAVEIS2 = /* @__PURE__ */ new Set(["usdc", "usdt", "usd"]);
 var fora5 = (o) => new FalhaLeitura("nao_reconhecido", `Resposta da 1win fora do padrão (${o}).`);
 var obj6 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
 var num2 = (v, o) => numTexto(v, o, fora5);
-var quando2 = (v, o) => {
+var quando3 = (v, o) => {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   if (!Number.isFinite(t)) throw fora5(o);
   return t;
@@ -2177,6 +2328,7 @@ function lerApostas2(respostas, avisos) {
   }
   if (totalDaCasa > porId.size) avisos.push(`Histórico de apostas da 1win: li ${porId.size} de ${totalDaCasa}, as mais antigas ficaram de fora (confira na 1win).`);
   const apostas = [];
+  const extras = {};
   const soPlanilhar = [];
   let descartadas = 0;
   for (const [id, { bet, sels }] of porId) {
@@ -2193,7 +2345,7 @@ function lerApostas2(respostas, avisos) {
       descartadas++;
     } else if (!(valor > 0)) throw fora5("aposta com valor zero");
     const odd2 = Math.round(num2(bet.cf, "odd") * 1e3) / 1e3;
-    const feitaEm = quando2(bet.createdAt, "data da aposta");
+    const feitaEm = quando3(bet.createdAt, "data da aposta");
     const s0 = sels[0] ?? {};
     const m = obj6(s0.match) ?? {};
     const times = [obj6(m.homeTeam)?.name, obj6(m.awayTeam)?.name].filter((n) => typeof n === "string" && !!n.trim());
@@ -2201,9 +2353,13 @@ function lerApostas2(respostas, avisos) {
     const descricao = (sels.length > 1 ? `Múltipla de ${sels.length} seleções — ${times.join(" x ")}` : `${times.join(" x ") || "1win"} — ${String(o.groupName ?? "?")}: ${String(o.name ?? "?")}`).slice(0, 300);
     const ini = Number(m.startAt);
     const sp = obj6(s0.sport);
-    const planilhar = { jogo: times.join(" x ") || "1win", times: times.length === 2 ? [times[0], times[1]] : null, mercado: String(o.groupName ?? ""), selecao: String(o.name ?? ""), odd: odd2, inicio: Number.isFinite(ini) && ini > 0 ? new Date(ini * 1e3).toISOString() : null, esporte: typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null, freebet, multipla: sels.length > 1 };
+    const planilhar2 = { jogo: times.join(" x ") || "1win", times: times.length === 2 ? [times[0], times[1]] : null, mercado: String(o.groupName ?? ""), selecao: String(o.name ?? ""), odd: odd2, inicio: Number.isFinite(ini) && ini > 0 ? new Date(ini * 1e3).toISOString() : null, esporte: typeof sp?.slug === "string" && sp.slug ? sp.slug : typeof sp?.name === "string" && sp.name ? sp.name : null, freebet, multipla: sels.length > 1 };
+    if (sels.length > 1) extras[`1win:${freebet ? "freebet" : "bet"}:${id}`] = { pernas: sels.map((s) => {
+      const mm = obj6(s.match) ?? {}, oo = obj6(s.odd) ?? {};
+      return { jogo: [obj6(mm.homeTeam)?.name, obj6(mm.awayTeam)?.name].filter((n) => typeof n === "string" && n).join(" x ") || "1win", mercado: String(oo.groupName ?? ""), selecao: String(oo.name ?? "") };
+    }) };
     if (freebet) {
-      const fb = { idExterno: `1win:freebet:${id}`, descricao, odd: odd2, valor: centavos(bet.freebetAmount), moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
+      const fb = { idExterno: `1win:freebet:${id}`, descricao, odd: odd2, valor: centavos(bet.freebetAmount), moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar: planilhar2 };
       if (bet.status === 0) soPlanilhar.push({ ...fb, situacao: "ABERTA" });
       else if (bet.status === 1 || bet.status === 2 || bet.status === 3) {
         const retorno2 = centavos(num2(bet.profitAmount, "retorno"));
@@ -2211,7 +2367,7 @@ function lerApostas2(respostas, avisos) {
       }
       continue;
     }
-    const base2 = { idExterno: `1win:bet:${id}`, descricao, odd: odd2, valor, moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar };
+    const base2 = { idExterno: `1win:bet:${id}`, descricao, odd: odd2, valor, moeda: "USD", data: minutoIso5(feitaEm), dataDaAposta: true, planilhar: planilhar2 };
     if (bet.status === 0) {
       apostas.push({ ...base2, situacao: "ABERTA" });
       continue;
@@ -2222,7 +2378,7 @@ function lerApostas2(respostas, avisos) {
     const fechou = typeof bet.closeAt === "string" ? Date.parse(bet.closeAt) : NaN;
     apostas.push({ ...base2, situacao: "ENCERRADA", resultado, retorno, ...Number.isFinite(fechou) ? { fechadaEm: new Date(fechou).toISOString() } : {} });
   }
-  return { apostas, soPlanilhar, descartadas, viu };
+  return { apostas, soPlanilhar, descartadas, viu, extras };
 }
 function lerTransacoes3(respostas, op, avisos) {
   const porId = /* @__PURE__ */ new Map();
@@ -2245,7 +2401,7 @@ function lerTransacoes3(respostas, op, avisos) {
     if (!tipo) throw fora5(`tipo de transação "${String(t.type)}"`);
     const moeda = String(t.currency ?? "").toLowerCase();
     const valor = centavos(num2(t.amount, "valor da transação"));
-    const ms = quando2(t.time, "data da transação");
+    const ms = quando3(t.time, "data da transação");
     if (!ESTAVEIS2.has(moeda)) {
       avisos.push(`${tipo === "DEPOSITO" ? "Depósito" : "Saque"} da 1win em ${moeda.toUpperCase()} ficou de fora: só USDC/USDT valem US$ 1,00.`);
       descartadas++;
@@ -2275,7 +2431,7 @@ function lerRede1win(respostas, op) {
   const ap = lerApostas2(respostas, avisos);
   const tx = lerTransacoes3(respostas, op, avisos);
   if (!saldo && !ap.viu && !tx.viu) throw new FalhaLeitura("nao_reconhecido", "A escuta da 1win não trouxe saldo, apostas nem transações.");
-  return { leitor: "1win", nomeCasa: "1win", saldo, transacoes: tx.transacoes, apostas: ap.apostas, ...ap.soPlanilhar.length ? { soPlanilhar: ap.soPlanilhar } : {}, descartadas: ap.descartadas + tx.descartadas, avisos };
+  return { leitor: "1win", nomeCasa: "1win", saldo, transacoes: tx.transacoes, apostas: ap.apostas, ...Object.keys(ap.extras).length ? { extras: ap.extras } : {}, ...ap.soPlanilhar.length ? { soPlanilhar: ap.soPlanilhar } : {}, descartadas: ap.descartadas + tx.descartadas, avisos };
 }
 function mesmaAposta1win(a, b) {
   const comId = (x) => /^1win:bet:\d+$/.test(x.idExterno);
@@ -2360,8 +2516,8 @@ function achadosDaLinha(l) {
 }
 function lerSaldoUniversal(texto, max = 3, op = {}) {
   const limpa = (s) => s.replace(/\s+/g, " ").trim();
-  const fora6 = new Set((op.ignorar ?? []).map(limpa).filter(Boolean));
-  const linhas = linhasDe(texto).map((l) => l.replace(/\t/g, " ")).map((l) => fora6.has(limpa(l)) ? "" : l);
+  const fora7 = new Set((op.ignorar ?? []).map(limpa).filter(Boolean));
+  const linhas = linhasDe(texto).map((l) => l.replace(/\t/g, " ")).map((l) => fora7.has(limpa(l)) ? "" : l);
   const norm = linhas.map(normalizar);
   const naoVazias = linhas.flatMap((l, i) => l !== "" ? [i] : []);
   const chaveDa = (i) => CHAVES.find(([re]) => re.test(norm[i]))?.[1] ?? null;
@@ -2484,7 +2640,7 @@ function agruparPaginas(paginas, casas, lembrados, fusoMinutos) {
   const repetidas = /* @__PURE__ */ new Set();
   for (const p of [...paginas].filter((x) => x.soAmostra !== true && x.fonte !== "prostake").sort((a, b) => String(a.lidaEm).localeCompare(String(b.lidaEm)))) {
     const host = hostDe(p.url);
-    const { r, aviso: avisoEscuta, trocadas } = lerComEscuta(p, host, fusoMinutos, () => p.texto ? lerPagina(p.texto, { agora: new Date(p.lidaEm), fusoMinutos }, { host, titulo: p.titulo, url: p.url, aba: p.aba, detalhes: detalhesValidos(p.detalhes) }) : { erro: "nao_reconhecido", detalhe: p.problema ?? "Página vazia.", leitor: void 0 });
+    const { r, aviso: avisoEscuta, trocadas } = lerComEscuta(p, host, fusoMinutos, () => p.texto ? lerPagina(p.texto, { agora: new Date(p.lidaEm), fusoMinutos }, { host, titulo: p.titulo, url: p.url, aba: p.aba, detalhes: detalhesValidos(p.detalhes), ...p.semAbertasConfirmada === true ? { semAbertasConfirmada: true } : {} }) : { erro: "nao_reconhecido", detalhe: p.problema ?? "Página vazia.", leitor: void 0 });
     const completo = !ehErro(r);
     const candidatos = !completo && r.erro !== "moeda_nao_suportada" && p.texto ? lerSaldoUniversal(p.texto, 3, { ignorar: Array.isArray(p.controles) ? p.controles.filter((x) => typeof x === "string") : [] }) : [];
     const leitor = completo ? r.leitor : "universal";
@@ -2544,8 +2700,11 @@ function agruparPaginas(paginas, casas, lembrados, fusoMinutos) {
       }
       if (r.abertasParaCruzar) g.abertasParaCruzar = [...g.abertasParaCruzar ?? [], ...r.abertasParaCruzar];
       if (r.encerradasParaCruzar && r.todasMyBets) g.encerradasParaCruzar = [...g.encerradasParaCruzar ?? [], ...r.encerradasParaCruzar];
+      if (r.listaVazia) g.listaVazia = true;
+      if (r.extras) g.extras = { ...g.extras ?? {}, ...r.extras };
       if (r.abertasCompletas) g.abertasNaCasa = { leitor: r.leitor, em: p.lidaEm, apostas: r.abertasCompletas };
       if (r.conta) g.conta = juntarContas(g.conta, r.conta);
+      if (r.login) g.login = juntarContas(g.login, r.login);
       if (r.todasMyBets) {
         const cartoes = [...r.todasMyBets.cartoes].sort((a, b) => Date.parse(b.data) - Date.parse(a.data)).slice(0, 500);
         const ts = cartoes.map((c) => Date.parse(c.data)).filter(Number.isFinite);
@@ -2625,13 +2784,13 @@ function agruparPaginas(paginas, casas, lembrados, fusoMinutos) {
     const semJogo = g.apostas.filter((a) => a.situacao === "ABERTA" && a.idExterno.startsWith("oddsturbo:aberta:") && !a.planilhar?.multipla).length;
     if (semJogo) g.avisos.push(`OddsTurbo: ${semJogo} aposta(s) em aberto sem jogo, data e tipo de mercado (a aba "Em Aberto" de Minhas apostas não foi lida): não vão para o Planilhar.`);
   }
-  const ultima = Math.max(0, ...paginas.filter((p) => p.fonte !== "prostake").map((p) => Date.parse(p.lidaEm)).filter(Number.isFinite));
+  const ultima2 = Math.max(0, ...paginas.filter((p) => p.fonte !== "prostake").map((p) => Date.parse(p.lidaEm)).filter(Number.isFinite));
   const falhaNoSite = /* @__PURE__ */ new Map();
   for (const g of grupos.values()) for (const p of g.paginas) if (!p.ok || !!p.detalhe) falhaNoSite.set(hostDe(p.url), [...falhaNoSite.get(hostDe(p.url)) ?? [], p]);
   for (const g of grupos.values()) {
     const ruins = [.../* @__PURE__ */ new Set([...g.paginas.filter((p) => !p.ok || !!p.detalhe), ...g.paginas.flatMap((p) => falhaNoSite.get(hostDe(p.url)) ?? [])])];
     if (!ruins.length) {
-      cruzarAbertasDuel(g, ultima || Date.now());
+      cruzarAbertasDuel(g, ultima2 || Date.now());
       if (g.leitor === "duel") {
         const tabela = g.apostas.filter((a) => a.idExterno.startsWith("duel:bet:")).map((a) => Date.parse(a.data)).filter(Number.isFinite);
         if (!g.abertasNaCasa || !g.todasNaCasa || !tabela.length) {
@@ -2644,15 +2803,16 @@ function agruparPaginas(paginas, casas, lembrados, fusoMinutos) {
     }
     if (!(g.leitor === "stake" && ruins.every((p) => repetidas.has(p)))) delete g.abertasNaCasa;
     delete g.todasNaCasa;
-    const fora6 = g.apostas.filter((a) => a.situacao === "ENCERRADA" || a.talvezAberta).length;
+    const fora7 = g.apostas.filter((a) => a.situacao === "ENCERRADA" || a.talvezAberta).length;
     g.apostas = g.apostas.filter((a) => a.situacao !== "ENCERRADA" && !a.talvezAberta);
     delete g.encerradasParaCruzar;
     g.avisos = g.avisos.filter((a) => !/Payout "-"/.test(a));
     const quais = ruins.map((p) => p.aba ?? hostDe(p.url)).join(", ");
-    g.avisos.push(`Leitura incompleta (falhou: ${quais}), nenhum fechamento de aposta proposto nesta leitura${fora6 ? ` (${fora6} aposta(s) com resultado ficaram de fora)` : ""}; tente de novo.`);
+    g.avisos.push(`Leitura incompleta (falhou: ${quais}), nenhum fechamento de aposta proposto nesta leitura${fora7 ? ` (${fora7} aposta(s) com resultado ficaram de fora)` : ""}; tente de novo.`);
   }
   for (const g of grupos.values()) if (!g.saldo && g.saldoTopo != null && g.paginas.some((p) => /\/transactions\//.test(p.url))) g.saldo = { valor: g.saldoTopo, moeda: "USD" };
   const novas = new Set(casas.filter((c) => c.nova === true && (c.inicialNestaLeitura === true || !Number(c.saldoAtual ?? 0))).map((c) => c.id));
+  for (const g of grupos.values()) if (g.leitor === "golazo" && g.saldo) g.avisos = g.avisos.filter((a) => a !== AVISO_GOLAZO_SEM_LISTA);
   return [...grupos.values()].map(({ saldoEm: _s, saldoTopo: _t, ...g }) => {
     if (g.leitor !== "universal") return { ...g, candidatos: [] };
     if (!g.saldo && g.casaId && novas.has(g.casaId) && g.candidatos.length) {
@@ -2789,6 +2949,7 @@ function textoApostasLidas(c) {
   return t;
 }
 var apostaDuvidosa = (a) => a.acao !== "NADA" && !a.avisoMarcada && (!!a.aviso || /confira/i.test(a.estado));
+var temParaConferir = (g) => g.transacoes.length > 0 || g.apostas.length > 0 || !!g.abertasNaCasa;
 function montarEnvio(g, previa, marcadas, abertas) {
   const tDuv = new Set(previa.itens.filter(transacaoDuvidosa).map((t) => t.idExterno));
   const aPrev = new Map(previa.apostas.map((a) => [a.idExterno, a]));
@@ -2823,7 +2984,7 @@ function resultadoDasCasas(grupos, saldoAuto, previas, confirmadas = {}, onde = 
     }
     const s = saldoAuto[g.chave];
     const p = previas[g.chave];
-    const temItens = g.transacoes.length > 0 || g.apostas.length > 0;
+    const temItens = temParaConferir(g);
     if (s?.status === "gravando" || !s && g.saldo && (g.leitor !== "universal" || g.saldoInicial) || temItens && !p) continue;
     if (s?.status === "erro") {
       out[g.casaId] = falhou(`O saldo não foi gravado: ${s.erro ?? "erro"}`);
@@ -2902,6 +3063,960 @@ function anonimizar(texto, meusNomes = []) {
     }
   }
   return { texto: linhas.join("\n"), contagem: Object.fromEntries(Object.entries(mapas).map(([k, m]) => [k, m.size])) };
+}
+var diario_exports = {};
+__export(diario_exports, { apostasDoGrupo: () => apostasDoGrupo, bateComPlanilha: () => bateComPlanilha, cartaoAposta: () => cartaoAposta, conferirComPlanilha: () => conferirComPlanilha, contasDaCasa: () => contasDaCasa, diaCurto: () => diaCurto, diaDe: () => diaDe, diaSemana: () => diaSemana, diarioEstragado: () => diarioEstragado, diarioValido: () => diarioValido, diarioVazio: () => diarioVazio, diasDaConta: () => diasDaConta, dinheiro: () => dinheiro, encerrarConta: () => encerrarConta, entrouEmOutraConta: () => entrouEmOutraConta, estaLogada: () => estaLogada, estadoAposta: () => estadoAposta, fecharDias: () => fecharDias, horaDe: () => horaDe, marcarAposta: () => marcarAposta, naoPerguntar: () => naoPerguntar, nomeConta: () => nomeConta, nomearConta: () => nomearConta, pendencias: () => pendencias, planilhada: () => planilhada, registrarLeitura: () => registrarLeitura, resumoDia: () => resumoDia, telaContas: () => telaContas, textoCopiar: () => textoCopiar });
+var nomeBase = (nome) => nome.replace(/\s*\(.*\)\s*$/, "").trim();
+function apelidoDe(nome) {
+  const m = /\(([^()]*)\)\s*$/.exec(nome);
+  return m && m[1].trim() ? m[1].trim() : null;
+}
+var ENTRADAS_VALIDADE_MS = 24 * 36e5;
+var OP_PS_PLANILHAS = "prostake:planilhas";
+var OP_PS_APOSTAS = "prostake:apostas";
+var OP_PS_RECORTE = "prostake:recorte";
+var ehBonusProstake = (evento) => /^\s*(bonifica[cç][aã]o|b[oô]nus)(?![\p{L}\p{N}])/iu.test(evento) && !/\s(x|vs\.?|v)\s/i.test(evento);
+var ehPlanilhaVip = (nome) => /(^|[^a-z0-9])vip([^a-z0-9]|$)/i.test(nome);
+var fora6 = (o) => new FalhaLeitura("nao_reconhecido", `Resposta do ProStake fora do padrão (${o}).`);
+var obj7 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var numero2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+var RESULTADOS = { pending: "PENDENTE", green: "GREEN", red: "RED", void: "VOID", half_green: "MEIO_GREEN", half_red: "MEIO_RED", cashout: "CASHOUT" };
+var nomePlanilha = (s) => s.trim().toLowerCase();
+function ultima(respostas, op) {
+  const r = [...respostas].reverse().find((x) => x.operacao === op && !x.falhou && Array.isArray(x.corpo));
+  return r ? r.corpo : null;
+}
+function lerRedeProstake(respostas, escolhidasNomes, planilharNomes = escolhidasNomes) {
+  if (respostas.some((r) => r.falhou && (r.operacao === OP_PS_APOSTAS || r.operacao === OP_PS_PLANILHAS))) throw fora6("a escuta viu a resposta mas não conseguiu copiar");
+  const cfg = ultima(respostas, OP_PS_PLANILHAS);
+  const bets = ultima(respostas, OP_PS_APOSTAS);
+  if (!cfg) throw new FalhaLeitura("nao_reconhecido", "O ProStake não mandou a lista de planilhas (entre no ProStake no Brave e tente de novo).");
+  if (!bets) throw new FalhaLeitura("nao_reconhecido", "O ProStake não mandou as apostas (a página carregou?).");
+  const rec = obj7([...respostas].reverse().find((x) => x.operacao === OP_PS_RECORTE && !x.falhou)?.corpo);
+  const anteriores = /* @__PURE__ */ new Map();
+  let lidasNoRecorte = null;
+  if (rec) {
+    if (!Array.isArray(rec.anteriores) || rec.escolhidas != null && !Array.isArray(rec.escolhidas)) throw fora6("recorte");
+    for (const a of rec.anteriores.map(obj7)) {
+      const lucro = numero2(a?.lucro);
+      const quantidade = numero2(a?.quantidade);
+      if (!a || lucro == null || quantidade == null) throw fora6("recorte: total das antigas");
+      const id = String(a.bankroll_id ?? "");
+      const ant = anteriores.get(id) ?? { quantidade: 0, lucro: 0 };
+      anteriores.set(id, { quantidade: ant.quantidade + quantidade, lucro: ant.lucro + lucro });
+    }
+    if (Array.isArray(rec.escolhidas)) lidasNoRecorte = new Set(rec.escolhidas.map((n) => nomePlanilha(String(n))));
+  }
+  const planilhas = [];
+  for (const c of cfg.map(obj7)) {
+    if (!c) throw fora6("planilha");
+    if (c.is_deleted === true) continue;
+    const id = String(c.id ?? "");
+    const nome = typeof c.name === "string" ? c.name : "";
+    if (!id || !nome) throw fora6("planilha sem id/nome");
+    const moeda = c.currency === "BRL" ? "BRL" : c.currency === "USDC" || c.currency === "USD" || c.currency === "USDT" ? "USD" : null;
+    if (!moeda) throw fora6(`moeda da planilha "${String(c.currency)}"`);
+    const ant = anteriores.get(id);
+    planilhas.push({ id, nome, moeda, unidade: c.unit_type === "fixed" ? numero2(c.unit_value) : null, ...c.unit_type === "percentage" ? { percentual: numero2(c.unit_value) } : {}, inicial: numero2(c.initial_bankroll), tipoUnidade: typeof c.unit_type === "string" ? c.unit_type : null, ...ant ? { lucroAnterior: ant.lucro, apostasAnteriores: ant.quantidade } : {} });
+  }
+  const avisos = [];
+  const achadas = /* @__PURE__ */ new Map();
+  const naoAchadas = [];
+  const nomesTodos = [...new Map([...escolhidasNomes, ...planilharNomes].map((n) => [nomePlanilha(n), n])).values()];
+  for (const nome of nomesTodos) {
+    const iguais = planilhas.filter((p) => nomePlanilha(p.nome) === nomePlanilha(nome));
+    if (iguais.length === 1 && lidasNoRecorte && !lidasNoRecorte.has(nomePlanilha(nome))) {
+      naoAchadas.push(nome);
+      avisos.push(`Planilha "${nome}" foi escolhida depois desta leitura do ProStake: atualize de novo para lê-la.`);
+    } else if (iguais.length === 1) achadas.set(nomePlanilha(nome), iguais[0]);
+    else {
+      naoAchadas.push(nome);
+      avisos.push(iguais.length ? `Planilha "${nome}" aparece ${iguais.length} vezes no ProStake: nenhuma foi lida.` : `Planilha "${nome}" não existe no ProStake: não foi lida (nenhuma outra no lugar).`);
+    }
+  }
+  const da = (nomes) => nomes.map((n) => achadas.get(nomePlanilha(n))).filter((p) => !!p);
+  const escolhidas = [...new Set(da(escolhidasNomes))];
+  const destinos = [...new Set(da(planilharNomes))].filter((p) => !ehPlanilhaVip(p.nome));
+  const todas = [...new Set(da(nomesTodos))];
+  const ids = new Set(todas.map((p) => p.id));
+  const apostas = [];
+  for (const b of bets.map(obj7)) {
+    if (!b) throw fora6("aposta");
+    const planilhaId = String(b.bankroll_id ?? "");
+    if (!ids.has(planilhaId)) continue;
+    const resultado = RESULTADOS[String(b.result ?? "")];
+    if (!resultado) throw fora6(`resultado "${String(b.result)}"`);
+    const valor = numero2(b.bet_amount);
+    const lucro = numero2(b.profit_loss) ?? 0;
+    const data = typeof b.bet_date === "string" && Number.isFinite(Date.parse(b.bet_date)) ? new Date(b.bet_date).toISOString() : null;
+    if (valor == null || !data) throw fora6("aposta sem valor ou data");
+    const evento = String(b.event_name ?? "");
+    apostas.push({ id: String(b.id), planilhaId, casa: String(b.bookmaker ?? ""), evento, mercado: String(b.market ?? ""), odd: numero2(b.odds), valor, resultado, lucro, data, criadaEm: typeof b.created_at === "string" ? b.created_at : data, ajuste: /^\s*ajuste\s+(de\s+)?saldo\s*$/i.test(evento), bonus: ehBonusProstake(evento), unidades: numero2(b.units_bet), comissao: numero2(b.commission) });
+  }
+  return { planilhas, escolhidas, destinos, todas, naoAchadas, apostas, avisos };
+}
+var H = 36e5;
+var PARADAS = /* @__PURE__ */ new Set(["x", "vs", "v", "fc", "cf", "sc", "ac", "ec", "de", "da", "do", "das", "dos", "e", "the", "of", "club", "clube"]);
+var tokensNome = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9.]+/g, " ").split(" ").map((t) => t.replace(/^\.+|\.+$/g, "")).filter((t) => t && !PARADAS.has(t));
+var tokIgual = (a, b) => a === b || Math.min(a.length, b.length) >= 4 && !/\d/.test(a + b) && (a.startsWith(b) || b.startsWith(a));
+function semelhanca(a, b) {
+  if (!a || !b) return null;
+  const ta = [...new Set(tokensNome(a))], tb = [...new Set(tokensNome(b))];
+  if (!ta.length || !tb.length) return null;
+  const [menor, maior] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  return menor.filter((t) => maior.some((u) => tokIgual(t, u))).length / menor.length;
+}
+function partesDescricao(d) {
+  const [ev, ...resto] = d.split(" — ");
+  if (!ev || !/\s(x|vs\.?|v|@)\s/i.test(` ${ev} `) || /bet id|bet slip/i.test(d)) return { evento: null, mercado: null };
+  return { evento: ev, mercado: resto.join(" — ") || null };
+}
+var NOME_MIN = 0.5;
+var CENTAVOS = 0.05;
+var SEP_TIMES = /\s(?:x|vs\.?|v|@)\s/i;
+function timesDoEvento(ev) {
+  if (!ev) return null;
+  const p = ev.split(SEP_TIMES).map((s) => s.trim());
+  return p.length === 2 && p[0] && p[1] ? [p[0], p[1]] : null;
+}
+var GENERICOS = /* @__PURE__ */ new Set(["al", "el", "city", "united", "utd", "state", "st", "real", "sporting", "athletic", "atletico", "university", "univ", "women", "w", "u21", "u23", "u19", "sc", "fk", "sk", "if", "bk", "cd", "ca", "cs", "afc"]);
+var tokensTime = (s) => {
+  const t = [...new Set(tokensNome(s))];
+  const f = t.filter((x) => !GENERICOS.has(x));
+  return f.length ? f : t;
+};
+function semelhancaTime(a, b) {
+  const ta = tokensTime(a), tb = tokensTime(b);
+  if (!ta.length || !tb.length) return 0;
+  const [menor, maior] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  return menor.filter((t) => maior.some((u) => tokIgual(t, u))).length / menor.length;
+}
+function jogoInfo(a, b) {
+  const ta = timesDoEvento(a), tb = timesDoEvento(b);
+  if (!ta || !tb) return { nome: semelhanca(a, b), umTime: false };
+  const s = semelhancaTime;
+  const ords = [[s(ta[0], tb[0]), s(ta[1], tb[1])], [s(ta[0], tb[1]), s(ta[1], tb[0])]];
+  const ambos = ords.filter(([x, y]) => x > 0 && y > 0).map(([x, y]) => 0.5 + (x + y) / 4);
+  if (ambos.length) return { nome: Math.max(...ambos), umTime: false };
+  return ords.some(([x, y]) => Math.max(x, y) >= 0.99) ? { nome: NOME_MIN, umTime: true } : { nome: 0, umTime: false };
+}
+function mesmaPartida(a, b, horaIgual = false) {
+  const ta = timesDoEvento(a), tb = timesDoEvento(b);
+  if (!ta || !tb) return (semelhanca(a, b) ?? 0) >= 0.8;
+  const s = semelhancaTime;
+  if (Math.min(s(ta[0], tb[0]), s(ta[1], tb[1])) >= NOME_MIN || Math.min(s(ta[0], tb[1]), s(ta[1], tb[0])) >= NOME_MIN) return true;
+  return horaIgual && jogoInfo(a, b).umTime;
+}
+function selecaoDoMercado(mercado, times) {
+  if (!mercado) return null;
+  const tm = tokensNome(mercado);
+  if (times) {
+    const cita = times.map((t) => {
+      const tt = tokensTime(t);
+      return tt.filter((x) => tm.some((u) => tokIgual(x, u))).length / tt.length;
+    });
+    if (cita[0] >= NOME_MIN !== cita[1] >= NOME_MIN) return cita[0] >= NOME_MIN ? times[0] : times[1];
+    if (cita[0] >= NOME_MIN) return null;
+  }
+  return tm.some((t) => t === "draw" || t === "empate") && !/draw no bet|empate anula/i.test(mercado) ? "empate" : null;
+}
+var direcao = (m) => {
+  const t = tokensNome(m);
+  const o = t.some((x) => x === "over" || x === "mais" || x === "acima"), u = t.some((x) => x === "under" || x === "menos" || x === "abaixo");
+  return o === u ? null : o ? "mais de" : "menos de";
+};
+var linhasDe2 = (m) => new Set([...m.matchAll(/\d+[.,]\d+/g)].map((x) => String(Math.abs(Number(x[0].replace(",", "."))))));
+function selecaoDiferente(mA, evA, mP, evP) {
+  if (!mA || !mP) return null;
+  const sa = selecaoDoMercado(mA, timesDoEvento(evA)), sp = selecaoDoMercado(mP, timesDoEvento(evP));
+  if (sa && sp && (sa === "empate" || sp === "empate" ? sa !== sp : semelhancaTime(sa, sp) < NOME_MIN)) return `seleção diferente (${sa} × ${sp})`;
+  const da = direcao(mA), dp = direcao(mP);
+  if (da && dp && da !== dp) return `seleção diferente (${da} × ${dp})`;
+  const la = linhasDe2(mA), lp = linhasDe2(mP);
+  if (la.size && lp.size && ![...la].some((x) => lp.has(x))) return `linha diferente (${[...la].join("/")} × ${[...lp].join("/")})`;
+  return null;
+}
+var oddApp = (a) => oddReal(a.odd) ?? (a.resultado === "GREEN" && !a.freebet && a.retorno != null && a.valor > 0 ? a.retorno / a.valor : null);
+var oddPs = (p) => p.odd ?? (p.resultado === "GREEN" && p.valor > 0 ? (p.lucro + p.valor) / p.valor : null);
+var oddsIguais = (a, b) => Math.abs(a - b) <= 6e-3;
+var oddReal = (o) => o != null && o > 1.001 ? o : null;
+var cashoutDevolvido = (a) => a.resultado === "CASHOUT" && a.retorno != null && Math.abs(a.retorno - a.valor) <= 0.011;
+var soDia = (iso) => {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && (t - 3 * H) % (24 * H) === 0;
+};
+var distJogo = (px, t) => {
+  const ini = Date.parse(px.data);
+  if (!soDia(px.data)) return ini - t;
+  return t < ini ? ini - t : t > ini + 24 * H ? ini + 24 * H - t : 0;
+};
+var cmpChave = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3] || (x[4] ?? 0) - (y[4] ?? 0);
+var mercadoInteiro = (a, b) => {
+  const ta = new Set(tokensNome(a ?? "")), tb = new Set(tokensNome(b ?? ""));
+  const uniao = (/* @__PURE__ */ new Set([...ta, ...tb])).size;
+  return uniao ? [...ta].filter((t) => tb.has(t)).length / uniao : 0;
+};
+var normalizarSel = (x) => (x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+var DESDE_2B = Date.parse("2026-12-01T03:00:00.000Z");
+function casarApostas(app, ps, casaDe, dataEhJogo) {
+  const arestas = [];
+  for (const ap of app) {
+    const pa = partesDescricao(ap.descricao);
+    const oa = oddApp(ap);
+    for (const px of ps) {
+      if (ap.semJogo) {
+        const ids2 = casaDe(px);
+        if (!(Array.isArray(ids2) ? ids2.includes(ap.casaId) : ids2 === ap.casaId) || Math.abs(px.valor - ap.valor) > 0.011) continue;
+        const op2 = oddPs(px);
+        if (oa == null || op2 == null || !oddsIguais(oa, op2) || Math.abs(distJogo(px, ap.data.getTime())) > 48 * H) continue;
+        const n = (x) => normalizarSel(x);
+        const pedacos = ap.descricao.split(" — ");
+        const sels = [ap.descricao, ...pedacos, ...pedacos.map((p) => p.includes(": ") ? p.slice(p.lastIndexOf(": ") + 2) : "")].map(n).filter(Boolean);
+        const m2 = sels.some((s) => n(px.evento) === s || n(px.mercado) === s) || !!pa.evento && n(px.evento) === n(pa.evento) ? 1 : 0;
+        arestas.push({ ap, px, chave: [0, m2, 1, 0] });
+        continue;
+      }
+      if (ap.selecaoCasa && !timesDoEvento(px.evento)) {
+        const ids2 = casaDe(px);
+        if (!(Array.isArray(ids2) ? ids2.includes(ap.casaId) : ids2 === ap.casaId) || Math.abs(px.valor - ap.valor) > 0.011) continue;
+        const op2 = oddPs(px);
+        if (oa == null || op2 == null || !oddsIguais(oa, op2) || Math.abs(distJogo(px, ap.data.getTime())) > 72 * H) continue;
+        const sel = normalizarSel(ap.selecaoCasa);
+        if (!sel || normalizarSel(px.evento) !== sel && normalizarSel(px.mercado) !== sel) continue;
+        arestas.push({ ap, px, chave: [0, 1, 1, 0] });
+        continue;
+      }
+      const ids = casaDe(px);
+      if (!(Array.isArray(ids) ? ids.includes(ap.casaId) : ids === ap.casaId) || Math.abs(px.valor - ap.valor) > CENTAVOS + 1e-3) continue;
+      if (cashoutDevolvido(ap) && !(px.resultado !== "PENDENTE" && Math.abs(px.lucro) < 5e-3)) continue;
+      const { nome, umTime } = jogoInfo(pa.evento, px.evento);
+      if (nome != null && nome < NOME_MIN) continue;
+      if (umTime && !(dataEhJogo(ap.casaId) && !soDia(px.data) && Math.abs(distJogo(px, ap.data.getTime())) <= H)) continue;
+      if (selecaoDiferente(pa.mercado, pa.evento, px.mercado, px.evento)) continue;
+      const dt = distJogo(px, ap.data.getTime());
+      const dc = Date.parse(px.criadaEm) - ap.data.getTime();
+      const ok = ap.multipla ? !timesDoEvento(px.evento) && Math.abs(dt) <= 48 * H && oddApp(ap) != null && oddPs(px) != null && oddsIguais(oddApp(ap), oddPs(px)) : dataEhJogo(ap.casaId) ? Math.abs(dt) <= (nome != null ? 36 : 6) * H : dt >= -12 * H && dt <= 10 * 24 * H && dc <= 48 * H;
+      if (!ok) continue;
+      const op = oddPs(px);
+      if (Math.abs(px.valor - ap.valor) > 0.011 && !(nome != null && oa != null && op != null && oddsIguais(oa, op))) continue;
+      const mercado = semelhanca(pa.mercado, px.mercado);
+      const m = mercado == null ? 0 : mercado >= NOME_MIN ? mercado : -1;
+      arestas.push({ ap, px, chave: [nome ?? 0, m, oa != null && op != null ? oddsIguais(oa, op) ? 1 : -1 : 0, nome != null ? -Math.round(Math.abs(dt) / H) : 0, nome != null ? mercadoInteiro(pa.mercado, px.mercado) : 0] });
+    }
+  }
+  const par = /* @__PURE__ */ new Map();
+  const usadas = /* @__PURE__ */ new Set();
+  for (let mudou = true; mudou; ) {
+    mudou = false;
+    const vivas = arestas.filter((e) => !par.has(e.ap.id) && !usadas.has(e.px.id));
+    const doAp = /* @__PURE__ */ new Map(), doPx = /* @__PURE__ */ new Map();
+    for (const e of vivas) {
+      (doAp.get(e.ap.id) ?? doAp.set(e.ap.id, []).get(e.ap.id)).push(e);
+      (doPx.get(e.px.id) ?? doPx.set(e.px.id, []).get(e.px.id)).push(e);
+    }
+    const unicoMelhor = (l, conteudo) => {
+      const ord = [...l].sort((x, y) => cmpChave(y.chave, x.chave) || conteudo(x).localeCompare(conteudo(y)));
+      const empatadas = ord.filter((e) => cmpChave(e.chave, ord[0].chave) === 0);
+      return empatadas.length === 1 || empatadas.every((e) => conteudo(e) === conteudo(ord[0])) ? ord[0] : null;
+    };
+    const doPxConteudo = (e) => JSON.stringify([e.px.evento, e.px.mercado, e.px.valor, e.px.odd, e.px.resultado, e.px.lucro, e.px.data]);
+    const doApConteudo = (e) => JSON.stringify([e.ap.semJogo ? e.ap.descricao : partesDescricao(e.ap.descricao), e.ap.valor, oddApp(e.ap), e.ap.resultado, e.ap.retorno, e.ap.freebet, e.ap.data.getTime()]);
+    for (const [, l] of doAp) {
+      const e = unicoMelhor(l, doPxConteudo);
+      if (!e || par.has(e.ap.id) || usadas.has(e.px.id)) continue;
+      const doOutro = unicoMelhor((doPx.get(e.px.id) ?? []).filter((x) => !par.has(x.ap.id)), doApConteudo);
+      if (doOutro?.ap.id !== e.ap.id) continue;
+      par.set(e.ap.id, e.px);
+      usadas.add(e.px.id);
+      mudou = true;
+      break;
+    }
+  }
+  const sobras = arestas.filter((e) => !par.has(e.ap.id) && !usadas.has(e.px.id));
+  return { par, usadas, sobras };
+}
+function diaBr(ms) {
+  const d = new Date(ms - 3 * H);
+  const dia = `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  return d.getUTCHours() || d.getUTCMinutes() ? `${dia} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}` : dia;
+}
+var TIPSTER = "Banca";
+var r22 = (x) => Math.round(x * 100) / 100;
+function tresCasas(txt2) {
+  const neg = txt2.startsWith("-");
+  const [i, d = ""] = txt2.replace("-", "").split(".");
+  const d4 = (d + "0000").slice(0, 4);
+  let v = Number(i) * 1e3 + Number(d4.slice(0, 3));
+  if (Number(d4[3]) >= 5) v += 1;
+  return (neg ? -v : v) / 1e3;
+}
+var unidades = (valor, unidade) => tresCasas((valor / unidade).toFixed(4));
+function valorDaUnidade(p) {
+  if (p.unidade != null && p.unidade > 0) return p.unidade;
+  if (p.percentual != null && p.percentual > 0 && p.inicial != null && p.inicial > 0) return p.inicial * p.percentual / 100;
+  return null;
+}
+function normalizarComoSite(s) {
+  return s.trim().replace(/\s+/g, " ").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+var ESPORTES = [[/^(american football|futebol americano)$/, "Futebol Americano"], [/^(soccer|football|futebol)$/, "Futebol"], [/^(basketball|basquetebol|basquete)$/, "Basquete"], [/^(volleyball|voleibol|volei)$/, "Volei"], [/^(ice hockey|hockey|hoquei no gelo|hoquei)$/, "Hoquei No Gelo"], [/^(tennis|tenis)$/, "Tenis"], [/^(handball|andebol|handebol)$/, "Handebol"], [/^(baseball|beisebol|basebol)$/, "Beisebol"], [/^(table tennis|ping pong|tenis de mesa)$/, "Tenis De Mesa"], [/^(boxing|boxe)$/, "Boxe"], [/^(esports?|e sports?|counter strike.*|cs ?2|cs go|dota ?2|league of legends|lol|valorant|rainbow six.*|starcraft.*|king of glory|mobile legends.*|rocket league|call of duty.*|overwatch.*|ecricket|efootball|ebasketball|fifa|e soccer|esoccer)$/, "Esports"]];
+function esporteProstake(daCasa) {
+  if (!daCasa || !daCasa.trim()) return null;
+  const n = daCasa.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ");
+  for (const [re, nome] of ESPORTES) if (re.test(n)) return nome;
+  return normalizarComoSite(n);
+}
+var JUNTA = { stake: ": ", betby: " ", "1win": ", ", oddsturbo: ": " };
+var mercadoProstake = (leitor, mercado, selecao) => leitor === "oddsturbo" && mercado.trim() === selecao.trim() ? selecao.trim() : mercado.trim() && selecao.trim() ? `${mercado.trim()}${JUNTA[leitor]}${selecao.trim()}` : (mercado || selecao).trim();
+var eventoProstake = (d) => d.times ? `${d.times[0].trim()} vs ${d.times[1].trim()}` : d.jogo.trim();
+var casaProstake = (nome) => nome.replace(/\s*\(.*\)\s*$/, "").trim();
+function resultadoProstake(e, odd2) {
+  const v = e.valor;
+  const freebet = e.planilhar?.freebet === true;
+  if (e.aberta) return freebet ? { fora: "FREEBET_ABERTA", texto: "freebet ainda aberta: só vai para a planilha se ganhar" } : { ok: { result: "pending", profitLoss: 0, betAmount: v, notes: "" } };
+  const ret = e.retorno ?? null;
+  if (freebet) {
+    if (e.resultado !== "GREEN") return { fora: "FREEBET_NAO_GREEN", texto: "freebet que não ganhou: não vai para a planilha" };
+    return { ok: { result: "green", profitLoss: r22(v * (odd2 - 1)), betAmount: v, notes: "Freebet" } };
+  }
+  const meia = e.planilhar?.meia;
+  if (meia === "MEIO_GREEN") return { ok: { result: "half_green", profitLoss: r22(v * (odd2 - 1) / 2), betAmount: v, notes: "" } };
+  if (meia === "MEIO_RED") return { ok: { result: "half_red", profitLoss: r22(-v / 2), betAmount: v, notes: "" } };
+  switch (e.resultado) {
+    case "RED":
+      return { ok: { result: "red", profitLoss: r22(-v), betAmount: v, notes: "" } };
+    case "VOID":
+      return { ok: { result: "void", profitLoss: 0, betAmount: v, notes: "" } };
+    case "GREEN": {
+      const arredOdd = String(e.id ?? "").startsWith("oddsturbo:") ? v * 5e-3 + 0.01 : 0;
+      if (ret != null && !oddTruncadaVelvetspin(e, v, odd2) && Math.abs(ret - v * odd2) > Math.max(0.02, v * odd2 * 2e-3, arredOdd)) {
+        return { fora: "RESULTADO_ESTRANHO", texto: `ganha, mas a casa pagou ${ret.toFixed(2)} e a odd ${odd2} daria ${(v * odd2).toFixed(2)}` };
+      }
+      return { ok: { result: "green", profitLoss: r22(v * (odd2 - 1)), betAmount: v, notes: "" } };
+    }
+    case "CASHOUT": {
+      if (ret == null) return { fora: "RESULTADO_ESTRANHO", texto: "cashout sem o valor recebido" };
+      const lucro = r22(ret - v);
+      if (Math.abs(lucro) < 5e-3) return { fora: "CASHOUT_DEVOLVIDO", texto: "cashout pelo mesmo valor (aposta desfeita): nada a planilhar" };
+      return { ok: { result: "cashout", profitLoss: lucro, betAmount: Math.abs(lucro), notes: "" } };
+    }
+    default:
+      return { fora: "RESULTADO_ESTRANHO", texto: "encerrada sem resultado" };
+  }
+}
+function oddTruncadaVelvetspin(e, v, odd2) {
+  const ret = e.retorno ?? null;
+  return String(e.id ?? "").startsWith("velvetspin:") && !e.aberta && e.resultado === "GREEN" && ret != null && v > 0 && ret >= v * odd2 - 0.01 && ret <= v * (odd2 + 0.01) + 0.01;
+}
+function montarLinha(e, planilha, op) {
+  const d = e.planilhar;
+  if (!d) return { fora: "SEM_DADOS", texto: "a casa não mandou os dados do jogo (leia a casa de novo)" };
+  if (d.naoReconhecido) return { fora: "MERCADO_NAO_RECONHECIDO", texto: `mercado não reconhecido (a casa mostrou: ${d.naoReconhecido}): planilhar à mão` };
+  if (d.multipla) return { fora: "MULTIPLA", texto: "múltipla: planilhar à mão" };
+  if (e.leitor === "oddsturbo" && (d.inicioEstimado || !d.times)) return { fora: "SEM_DADOS", texto: 'a OddsTurbo não mostrou o jogo, a data e o tipo de mercado desta aposta (aba "Em Aberto" de Minhas apostas não lida): leia a casa de novo' };
+  if (d.inicioEstimado && !d.inicio) return { fora: "SEM_DADOS", texto: "a casa não mostra a hora do jogo e a extensão ainda não guardou esta aposta: Confirmar o Atualizar tudo (com ela marcada) antes de planilhar" };
+  const odd2 = d.odd != null && d.odd > 1.001 ? tresCasas(d.odd.toFixed(4)) : null;
+  const inicio = d.inicio && Number.isFinite(Date.parse(d.inicio)) ? new Date(d.inicio) : null;
+  const esporte = esporteProstake(d.esporte) ?? esporteProstake(d.esporteSugerido ?? null);
+  if (inicio && inicio.getTime() < op.desde) return { fora: "ANTES_DO_INICIO", texto: "jogo antes do início do planilhador" };
+  if (!odd2 || !inicio || !esporte || !d.jogo.trim() || !d.mercado.trim() || !d.selecao.trim()) {
+    const falta = [!odd2 && "odd", !inicio && "início do jogo", !esporte && "esporte", (!d.jogo.trim() || !d.mercado.trim() || !d.selecao.trim()) && "jogo/mercado/seleção"].filter(Boolean).join(", ");
+    return { fora: "SEM_DADOS", texto: `a casa não mandou: ${falta}` };
+  }
+  if (inicio.getTime() < op.desde) return { fora: "ANTES_DO_INICIO", texto: "jogo antes do início do planilhador" };
+  if (!planilha || planilha.moeda !== e.moeda) return { fora: "SEM_PLANILHA", texto: `nenhuma planilha marcada para ${e.moeda === "BRL" ? "R$" : "US$"}` };
+  const unidade = valorDaUnidade(planilha);
+  if (!unidade) return { fora: "SEM_PLANILHA", texto: `a planilha "${planilha.nome}" não tem o valor da unidade` };
+  const r = resultadoProstake(e, odd2);
+  if ("fora" in r) return { fora: r.fora, texto: r.texto };
+  if (r.ok.result === "cashout") return { fora: "CASHOUT", texto: "aposta com cash out: não vai pelo Planilhar, lance à mão no ProStake se quiser" };
+  return { linha: { bankrollId: planilha.id, betDate: inicio.toISOString(), bookmaker: normalizarComoSite(casaProstake(e.casa)), eventName: eventoProstake(d), market: mercadoProstake(e.leitor, d.mercado, d.selecao), sport: esporte, tipster: TIPSTER, unitsBet: unidades(r.ok.betAmount, unidade), betAmount: r22(r.ok.betAmount), odds: odd2, result: r.ok.result, profitLoss: r.ok.profitLoss, commission: 0, currency: planilha.moeda === "BRL" ? "BRL" : "USDC", notes: r.ok.notes } };
+}
+function paraConferencia(e, casaId) {
+  const d = e.planilhar;
+  if (!d?.inicio) return null;
+  return { id: e.id, casaId, ...d.multipla ? { multipla: true } : {}, ...e.leitor === "oddsturbo" && (d.inicioEstimado || !d.times) ? { semJogo: true } : {}, ...e.leitor === "oddsturbo" && !d.inicioEstimado && d.times && d.selecao ? { selecaoCasa: d.selecao } : {}, descricao: d.multipla ? "Múltipla" : `${d.times ? d.times.join(" x ") : d.jogo} — ${d.mercado}: ${d.selecao}`, valor: e.valor, odd: d.odd, freebet: d.freebet === true, data: new Date(d.inicio), resultado: e.aberta ? null : e.resultado ?? null, retorno: e.aberta ? null : e.retorno ?? null };
+}
+function planilhar(entradas, linhasPlanilha, planilhaDe, op) {
+  const novas = [];
+  const respondidas = [];
+  const perguntar = (q, linha) => {
+    const r = op.respostas?.[q.entrada.id];
+    if (r === "outra") novas.push({ entrada: q.entrada, linha });
+    else if (r === "mesma") respondidas.push(q);
+    else perguntas.push(q);
+  };
+  const fora7 = [];
+  const perguntas = [];
+  const jaNaPlanilha = [];
+  const porCasa = /* @__PURE__ */ new Map();
+  for (const e of entradas) {
+    const k = casaProstake(e.casa).toLowerCase();
+    (porCasa.get(k) ?? porCasa.set(k, []).get(k)).push(e);
+  }
+  for (const [casa, lista] of porCasa) {
+    const doPs = linhasPlanilha.filter((p) => casaProstake(p.casa).toLowerCase() === casa && !p.ajuste && !p.bonus);
+    const conv = lista.map((e) => paraConferencia(e, casa)).filter((x) => !!x);
+    const { par, sobras, usadas } = casarApostas(conv, doPs, () => casa, () => true);
+    for (const e of lista) {
+      const px = par.get(e.id);
+      if (px) {
+        jaNaPlanilha.push({ entrada: e, linha: px });
+        continue;
+      }
+      const m = montarLinha(e, planilhaDe(e), op);
+      if (m.fora) {
+        fora7.push({ entrada: e, motivo: m.fora, texto: m.texto });
+        continue;
+      }
+      const cand = sobras.filter((s) => s.ap.id === e.id).map((s) => s.px);
+      if (cand.length) {
+        perguntar({ entrada: e, candidatas: cand, texto: `Esta aposta (${m.linha.eventName}, ${m.linha.market}) já está na planilha como ${cand.map((c) => `"${c.evento}, ${c.mercado}"`).join(" ou ")}?` }, m.linha);
+        continue;
+      }
+      const ap = conv.find((c) => c.id === e.id);
+      const pa = partesDescricao(ap.descricao);
+      const parecidas = doPs.filter((p) => {
+        if (e.planilhar?.inicioEstimado || e.leitor === "oddsturbo") {
+          const n = (s) => normalizarComoSite(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+          const sel = n(e.planilhar?.selecao);
+          const pelaSelecao = !usadas.has(p.id) && p.resultado === "PENDENTE" && !!sel && (n(p.evento) === sel || n(p.mercado) === sel);
+          if (pelaSelecao || e.planilhar?.inicioEstimado) return pelaSelecao;
+        }
+        if (usadas.has(p.id) || Math.abs(Date.parse(p.data) - ap.data.getTime()) > 36 * 36e5) return false;
+        const horaIgual = !soDia(p.data) && Math.abs(Date.parse(p.data) - ap.data.getTime()) <= 36e5;
+        return mesmaPartida(pa.evento, p.evento, horaIgual) && !selecaoDiferente(pa.mercado, pa.evento, p.mercado, p.evento);
+      });
+      if (parecidas.length) {
+        const brl3 = e.moeda === "BRL" ? "R$" : "US$";
+        perguntar({ entrada: e, candidatas: parecidas, texto: `Esta aposta (${m.linha.eventName}, ${m.linha.market}, ${brl3}${m.linha.betAmount.toFixed(2)}) é a linha ${parecidas.map((c) => `"${c.evento}, ${c.mercado}" de ${brl3}${c.valor.toFixed(2)}`).join(" ou ")} (valor diferente)?` }, m.linha);
+        continue;
+      }
+      novas.push({ entrada: e, linha: m.linha });
+    }
+  }
+  return { novas, fora: fora7, perguntas, jaNaPlanilha, respondidas };
+}
+var PLANILHADOR_DESDE = Date.parse("2026-12-01T03:00:00.000Z");
+function pagamentoNaoBate(result, v, odd2, ret, freebet) {
+  if (result === "cashout") return ret == null ? "cashout sem o valor recebido" : null;
+  if (ret == null) return "a casa não mandou quanto pagou: não dá para ter certeza do resultado";
+  const esperado = result === "green" ? freebet ? [v * (odd2 - 1), v * odd2] : [v * odd2] : result === "half_green" ? [v * (1 + (odd2 - 1) / 2)] : result === "half_red" ? [v / 2] : result === "red" ? [0] : [v];
+  const ok = esperado.some((e) => Math.abs(ret - e) <= Math.max(0.02, e * 2e-3));
+  return ok ? null : `${RESULTADO_TXT[result]}, mas a casa pagou ${ret.toFixed(2)} (esperado ${esperado.map((e) => e.toFixed(2)).join(" ou ")} com valor ${v.toFixed(2)} @ ${odd2})`;
+}
+var RESULTADO_TXT = { green: "ganha", half_green: "meia ganha", half_red: "meia perdida", red: "perdida", void: "anulada" };
+function oddPagaArredondada(e, valor, odd2) {
+  const ret = e.retorno ?? null;
+  if (e.resultado !== "GREEN" || e.aberta || e.planilhar?.freebet === true || e.planilhar?.meia || ret == null || !(valor > 0)) return null;
+  if (Math.abs(ret - valor * odd2) <= Math.max(0.02, valor * odd2 * 2e-3)) return null;
+  const paga = Math.round(ret / valor * 1e3) / 1e3;
+  return paga !== odd2 && Math.abs(paga - odd2) <= 6e-3 + 1e-9 && Math.abs(valor * paga - ret) <= 0.01 + 1e-9 ? paga : null;
+}
+function corrigirResultados(jaNaPlanilha) {
+  const corrigir = [];
+  const duvidas = [];
+  for (const { entrada, linha } of jaNaPlanilha) {
+    if (linha.resultado !== "PENDENTE" || linha.ajuste || entrada.aberta) continue;
+    if (entrada.planilhar?.naoReconhecido) {
+      duvidas.push({ entrada, motivo: "MERCADO_NAO_RECONHECIDO", texto: `não reconheci o cartão desta aposta, que pode já ter finalizado (a casa mostrou: ${entrada.planilhar.naoReconhecido}): confira o resultado à mão` });
+      continue;
+    }
+    const odd2 = linha.odd != null && linha.odd > 1.001 ? linha.odd : entrada.planilhar?.odd;
+    if (!odd2) {
+      duvidas.push({ entrada, motivo: "SEM_DADOS", texto: "a linha da planilha está sem odd" });
+      continue;
+    }
+    const oddPaga = oddPagaArredondada(entrada, linha.valor, odd2);
+    const oddUsada = oddPaga ?? odd2;
+    const r = resultadoProstake({ ...entrada, valor: linha.valor }, oddUsada);
+    if (!("fora" in r) && r.ok.result !== "pending") {
+      const falta = r.ok.result === "green" && oddTruncadaVelvetspin(entrada, linha.valor, oddUsada) ? null : pagamentoNaoBate(r.ok.result, linha.valor, oddUsada, entrada.retorno ?? null, entrada.planilhar?.freebet === true);
+      if (falta) {
+        duvidas.push({ entrada, motivo: "RESULTADO_ESTRANHO", texto: falta });
+        continue;
+      }
+    }
+    if ("fora" in r) {
+      duvidas.push({ entrada, motivo: r.fora, texto: r.texto });
+      continue;
+    }
+    if (r.ok.result === "pending") continue;
+    if (oddPaga != null) {
+      const nota = `odd ${odd2} → ${oddPaga} (a casa pagou ${(entrada.retorno ?? 0).toFixed(2)})`;
+      corrigir.push({ entrada, linha, result: r.ok.result, profitLoss: r22((entrada.retorno ?? 0) - linha.valor), betAmount: r22(r.ok.betAmount), notes: r.ok.notes ? `${r.ok.notes} · ${nota}` : nota, odd: oddPaga });
+      continue;
+    }
+    corrigir.push({ entrada, linha, result: r.ok.result, profitLoss: r.ok.profitLoss, betAmount: r22(r.ok.betAmount), notes: r.ok.notes });
+  }
+  return { corrigir, duvidas };
+}
+var LEITOR_PLANILHAR = { stake: "stake", duel: "betby", augebet: "betby", jogai: "betby", "1win": "1win", oddsturbo: "oddsturbo", velvetspin: "stake", golazo: "stake" };
+function avisosDasPendentes(a, linhas, lidas, agora) {
+  const casaDaLinha = (l) => casaProstake(l.casa).toLowerCase();
+  const daCasa = linhas.filter((l) => lidas.has(casaDaLinha(l)) && !l.ajuste && !l.bonus);
+  const chave = (l) => JSON.stringify([l.planilhaId, casaDaLinha(l), normalizarComoSite(l.evento ?? "").replace(/ (x|vs) /gi, " "), normalizarComoSite(l.mercado ?? ""), l.valor, l.odd, Date.parse(l.data)]);
+  const soltas = [...a.novas, ...a.fora, ...a.perguntas].map((x) => x.entrada);
+  const podeSer = (l) => soltas.filter((e) => casaProstake(e.casa).toLowerCase() === casaDaLinha(l) && Math.abs(e.valor - l.valor) <= 0.1);
+  const inicioAte = (l) => (soDia(l.data) ? 24 * 36e5 : 0) + Date.parse(l.data);
+  const grupos = /* @__PURE__ */ new Map();
+  for (const l of daCasa) (grupos.get(chave(l)) ?? grupos.set(chave(l), []).get(chave(l))).push(l);
+  const out = [];
+  const jaAvisadas = /* @__PURE__ */ new Set();
+  for (const g of grupos.values()) {
+    if (g.length < 2 || !g.some((l2) => l2.resultado === "PENDENTE")) continue;
+    const ids = new Set(g.map((l2) => l2.id));
+    const certas = new Set([...a.jaNaPlanilha.filter((x) => ids.has(x.linha.id)), ...[...a.perguntas, ...a.respondidas ?? []].filter((q) => q.candidatas.some((c) => ids.has(c.id)))].map((x) => x.entrada.id));
+    const naCasa = certas.size;
+    if (!naCasa || (/* @__PURE__ */ new Set([...certas, ...podeSer(g[0]).map((e) => e.id)])).size >= g.length) continue;
+    const ord = [...g].sort((x, y) => Date.parse(x.criadaEm) - Date.parse(y.criadaEm));
+    const l = [...ord].reverse().find((x) => x.resultado === "PENDENTE");
+    g.forEach((x) => jaAvisadas.add(x.id));
+    const quando4 = ord.map((x) => diaBr(Date.parse(x.criadaEm))).join(" e ");
+    out.push({ id: l.id, casa: l.casa, motivo: "REPETIDA", texto: `${l.evento}, ${l.mercado} (${l.valor.toFixed(2)}): ${g.length} linhas iguais na planilha (lançadas ${quando4}) e ${naCasa} ${naCasa === 1 ? "aposta" : "apostas"} na casa` });
+  }
+  const ocupadas = /* @__PURE__ */ new Set([...a.jaNaPlanilha.map((x) => x.linha.id), ...[...a.perguntas, ...a.respondidas ?? []].flatMap((q) => q.candidatas.map((c) => c.id)), ...jaAvisadas]);
+  for (const l of daCasa) {
+    const idade = agora - inicioAte(l);
+    if (l.resultado !== "PENDENTE" || ocupadas.has(l.id) || podeSer(l).length || !(idade >= 3 * 36e5 && idade <= 48 * 36e5)) continue;
+    out.push({ id: l.id, casa: l.casa, motivo: "NAO_ESTA_NA_CASA", texto: `${l.evento}, ${l.mercado} (${l.valor.toFixed(2)}): pendente na planilha, o jogo já passou e não está entre as apostas lidas da casa` });
+  }
+  return out;
+}
+function previaPlanilhador(porCasa, linhasPlanilha, planilhaDaCasa, op) {
+  const avisosLinha = [];
+  const entradas = [];
+  const planilhaPorCasa = /* @__PURE__ */ new Map();
+  const avisos = [];
+  const contagem = {};
+  const conta = (nome) => contagem[nome] ??= { semLeitor: 0, outraMoeda: 0 };
+  for (const { casa, entradas: lista } of porCasa) {
+    const leitor = casa.leitor ? LEITOR_PLANILHAR[casa.leitor] : void 0;
+    if (!leitor) {
+      if (lista.length) avisos.push(`${casa.nome}: casa sem leitor completo, fora do planilhador.`);
+      conta(casa.nome).semLeitor += lista.length;
+      continue;
+    }
+    const nomePs = `${casa.nome}|${casa.moeda}`;
+    if (!planilhaPorCasa.has(nomePs)) planilhaPorCasa.set(nomePs, planilhaDaCasa(casa));
+    let outraMoeda = 0;
+    for (const e of lista) {
+      if (e.moeda && e.moeda !== casa.moeda) {
+        outraMoeda++;
+        continue;
+      }
+      entradas.push({ ...e, leitor, casa: casa.nome, moeda: casa.moeda });
+    }
+    if (outraMoeda) avisos.push(`${casa.nome}: ${outraMoeda} aposta(s) em outra moeda ignorada(s).`);
+    conta(casa.nome).outraMoeda += outraMoeda;
+  }
+  const chave = (e) => `${casaProstake(e.casa)}|${e.moeda}`;
+  const unicas = [...new Map(entradas.map((e) => [`${chave(e)}|${e.id}`, e])).values()];
+  const a = { novas: [], fora: [], perguntas: [], jaNaPlanilha: [], respondidas: [] };
+  for (const moeda of ["USD", "BRL"]) {
+    const daMoeda = unicas.filter((e) => e.moeda === moeda);
+    if (!daMoeda.length) continue;
+    const ids = /* @__PURE__ */ new Set([...[...planilhaPorCasa].filter(([k, p]) => k.endsWith(`|${moeda}`) && p).map(([, p]) => p.id), ...op.casarCom?.[moeda] ?? []]);
+    const linhasMoeda = linhasPlanilha.filter((l) => ids.has(l.planilhaId));
+    const r = planilhar(daMoeda, linhasMoeda, (e) => planilhaPorCasa.get(`${e.casa}|${e.moeda}`) ?? null, op);
+    for (const k of ["novas", "fora", "perguntas", "jaNaPlanilha", "respondidas"]) a[k].push(...r[k]);
+    avisosLinha.push(...avisosDasPendentes(r, linhasMoeda, new Set(daMoeda.map((e) => casaProstake(e.casa).toLowerCase())), op.agora ?? Date.now()));
+  }
+  const b = corrigirResultados(a.jaNaPlanilha);
+  const pendentesAbertas = a.jaNaPlanilha.filter((x) => x.linha.resultado === "PENDENTE" && !x.linha.ajuste && x.entrada.aberta).length;
+  const dados = corrigirDados(a.jaNaPlanilha, (e) => planilhaPorCasa.get(`${e.casa}|${e.moeda}`) ?? null);
+  return { ...a, ...b, dados, avisosLinha, pendentesAbertas, avisos, contagem };
+}
+function corrigirDados(jaNaPlanilha, planilhaDe) {
+  const out = [];
+  for (const { entrada: e, linha: px } of jaNaPlanilha) {
+    const d = e.planilhar;
+    if (e.leitor !== "oddsturbo" || e.textoCortado || !d?.times || d.inicioEstimado || d.multipla || px.ajuste || timesDoEvento(px.evento)) continue;
+    const pl = planilhaDe(e);
+    if (!pl) continue;
+    const m = montarLinha({ ...e, aberta: true, resultado: void 0, retorno: null }, pl, { desde: 0 });
+    if (!m.linha) continue;
+    const patch = {};
+    if (m.linha.eventName !== px.evento) patch.event_name = m.linha.eventName;
+    if (m.linha.market !== px.mercado) patch.market = m.linha.market;
+    if (Math.abs(Date.parse(m.linha.betDate) - Date.parse(px.data)) > 6e4) patch.bet_date = m.linha.betDate;
+    if (!Object.keys(patch).length) continue;
+    patch.sport = m.linha.sport;
+    out.push({ entrada: e, linha: px, patch, nova: m.linha });
+  }
+  return out;
+}
+var diarioVazio = () => ({ v: 1, contas: {}, apostas: {}, fechados: {}, logadas: {}, seq: 0 });
+function diarioValido(x) {
+  const d = x;
+  const o = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!d || d.v !== 1 || !o(d.contas) || !o(d.apostas) || !o(d.fechados) || !o(d.logadas)) return diarioVazio();
+  const so = (m, ok) => Object.fromEntries(Object.entries(m).filter(([, v]) => ok(v)));
+  const data = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
+  const contas = so(d.contas, (c) => o(c) && typeof c.id === "string" && typeof c.casa === "string" && data(c.desde) && data(c.lidaEm));
+  const apostas = so(d.apostas, (a) => o(a) && typeof a.id === "string" && typeof a.idExterno === "string" && !!contas[a.conta] && data(a.feitaEm) && data(a.lidaEm) && Number.isFinite(a.valor));
+  const seq = Math.max(Number.isFinite(d.seq) ? d.seq : 0, ...[...Object.keys(apostas), ...Object.keys(contas)].map((k) => Number(/(\d+)$/.exec(k)?.[1] ?? 0)));
+  return { v: 1, contas, apostas, fechados: so(d.fechados, (f) => o(f) && data(f.em)), logadas: so(d.logadas, (id) => !!contas[id]), seq };
+}
+function diarioEstragado(x) {
+  if (x == null) return false;
+  const v = diarioValido(x);
+  const n = (k) => Object.keys(x?.[k] ?? {}).length;
+  return x.v !== 1 || n("contas") !== Object.keys(v.contas).length || n("apostas") !== Object.keys(v.apostas).length;
+}
+var r23 = (n) => Math.round(n * 100) / 100;
+var FUSO = "America/Sao_Paulo";
+var fmtDia = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit" });
+var fmtHora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+var diaDe = (iso) => fmtDia.format(new Date(iso));
+var horaDe = (iso) => fmtHora.format(new Date(iso));
+var diaCurto = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+var SEMANA2 = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+var diaSemana = (dia) => SEMANA2[(/* @__PURE__ */ new Date(`${dia}T12:00:00Z`)).getUTCDay()];
+var dinheiro = (v, m) => `${m === "USD" ? "US$" : "R$"}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var normNome = (s) => s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\s+/g, " ").trim();
+var contasDaCasa = (d, casa) => Object.values(d.contas).filter((c) => c.casa === casa);
+var apostasDa = (d, conta) => Object.values(d.apostas).filter((a) => a.conta === conta);
+var nomeConta = (c) => c.nome ?? "Conta sem nome";
+function novaContaD(d, o, agora) {
+  const id = `${o.casa}#${++d.seq}`;
+  return d.contas[id] = { ...o, id, desde: agora, lidaEm: agora, ...o.nome ? {} : { perguntar: true } };
+}
+function contaDaLeitura(d, g, lidas, pares, casa, o) {
+  const { agora } = o;
+  const login = g.login ?? g.conta;
+  if (login === "mista") return null;
+  const leitor = g.leitor;
+  const apelido = casa ? apelidoDe(casa.nome) : null;
+  const base2 = { casa: leitor, nomeCasa: casa ? nomeBase(casa.nome) : leitor, moeda: casa?.moeda ?? lidas[0]?.moeda ?? g.saldo?.moeda ?? "USD", nome: apelido, casaId: casa?.id ?? null };
+  const todas = contasDaCasa(d, leitor);
+  const comuns = /* @__PURE__ */ new Map();
+  for (const l of lidas) for (const a of pares.get(l) ?? []) comuns.set(a.conta, (comuns.get(a.conta) ?? 0) + 1);
+  const maisComum = (ok) => [...comuns].filter(([id2]) => ok(d.contas[id2])).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (login) {
+    const certa = todas.find((c) => c.hash === login);
+    if (certa) {
+      const solta = maisComum((c) => !c.hash && !c.nome);
+      if (solta) juntarNaConta(d, solta, certa.id);
+      return certa;
+    }
+    const id2 = maisComum((c) => !c.hash);
+    const orfa = id2 ? d.contas[id2] : todas.length === 1 && !todas[0].hash && !apostasDa(d, todas[0].id).length ? todas[0] : void 0;
+    if (orfa) return orfa.hash = login, orfa;
+    return novaContaD(d, { ...base2, hash: login }, agora);
+  }
+  const daCasaDoApp = apelido ? todas.filter((c) => c.casaId === casa.id) : todas;
+  const id = maisComum((c) => !apelido || c.casaId === casa.id);
+  if (id) return d.contas[id];
+  const ativas = daCasaDoApp.filter((c) => !c.encerradaEm);
+  const atual = ativas.find((c) => c.id === d.logadas[leitor]) ?? (ativas.length === 1 ? ativas[0] : void 0);
+  if (!atual) return daCasaDoApp.length && !lidas.length ? null : novaContaD(d, base2, agora);
+  const novas = lidas.filter((l) => Date.parse(l.feitaEm) >= o.desde);
+  const dela = apostasDa(d, atual.id);
+  if (novas.length && dela.length) {
+    const inicio = Math.min(...novas.map((l) => Date.parse(l.feitaEm)));
+    const forte = dela.some((a) => Date.parse(a.feitaEm) >= inicio) || inicio < Date.parse(atual.lidaEm) - 10 * 6e4;
+    const fraco = !atual.mesma && !atual.perguntar && dela.some((a) => a.aberta);
+    if (forte || fraco) return novaContaD(d, { ...base2, nome: null }, agora);
+  }
+  return atual;
+}
+function juntarNaConta(d, de, para) {
+  const c = d.contas[de];
+  const outra = d.contas[para];
+  for (const a of apostasDa(d, de)) a.conta = para;
+  for (const k of Object.keys(d.fechados)) if (k.startsWith(`${de}|`) || k.startsWith(`${para}|`)) delete d.fechados[k];
+  if (c.hash) outra.hash = c.hash;
+  if (c.desde < outra.desde) outra.desde = c.desde;
+  if (c.lidaEm > outra.lidaEm) outra.lidaEm = c.lidaEm;
+  if (d.logadas[c.casa] === de) d.logadas[c.casa] = para;
+  delete d.contas[de];
+}
+function nomearConta(d, id, nomeBruto) {
+  const c = d.contas[id];
+  const nome = String(nomeBruto ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!c) return { ok: false, erro: "Conta não encontrada." };
+  if (!nome) return { ok: false, erro: "Escreva o nome da conta." };
+  const outra = contasDaCasa(d, c.casa).find((x) => x.id !== id && x.nome && normNome(x.nome) === normNome(nome));
+  if (outra) {
+    if (outra.hash && c.hash && outra.hash !== c.hash) return { ok: false, erro: `Já existe a conta "${outra.nome}" na ${c.nomeCasa}, com outro login. Escolha outro nome.` };
+    if (!outra.hash && !c.hash) outra.mesma = true;
+    juntarNaConta(d, id, outra.id);
+    return { ok: true, conta: outra.id };
+  }
+  c.nome = nome;
+  delete c.perguntar;
+  return { ok: true, conta: id };
+}
+function naoPerguntar(d, id) {
+  const c = d.contas[id];
+  if (c) delete c.perguntar, c.mesma = true;
+}
+function entrouEmOutraConta(d, casa, agora) {
+  const c = d.contas[d.logadas[casa]] ?? contasDaCasa(d, casa)[0];
+  if (!c) return null;
+  const nova = novaContaD(d, { casa, nomeCasa: c.nomeCasa, moeda: c.moeda, nome: null, casaId: c.casaId }, agora);
+  d.logadas[casa] = nova.id;
+  return nova.id;
+}
+function encerrarConta(d, id, encerrar, agora) {
+  const c = d.contas[id];
+  if (!c) return;
+  if (encerrar) {
+    c.encerradaEm = agora;
+    if (d.logadas[c.casa] === id) delete d.logadas[c.casa];
+  } else delete c.encerradaEm;
+}
+var mesmaAposta = (a, l) => a.betId && l.betId ? a.betId === l.betId : a.idExterno === l.idExterno;
+var temIdDaCasa = (x) => !!x.betId || /^1win:bet:\d+$/.test(x.idExterno);
+function paresDaLeitura(d, casa, lidas) {
+  const daCasa = Object.values(d.apostas).filter((a) => d.contas[a.conta]?.casa === casa);
+  const pares = new Map(lidas.map((l) => [l, daCasa.filter((a) => mesmaAposta(a, l))]));
+  const presas = new Set([...pares.values()].flat());
+  const soltas = daCasa.filter((a) => !presas.has(a));
+  const gemea = (a, l) => {
+    if (l.idAntigo && a.idExterno === l.idAntigo) return true;
+    if (temIdDaCasa(a) === temIdDaCasa(l) || a.moeda !== l.moeda || !a.data || !l.data) return false;
+    const p = (x) => ({ idExterno: x.idExterno, descricao: x.descricao ?? "", valor: x.valor, odd: x.planilhar?.odd ?? null, data: x.data });
+    return casa === "stake" ? mesmaApostaStake(p(a), p(l)) : casa === "1win" ? mesmaAposta1win(p(a), p(l)) : false;
+  };
+  const cands = lidas.filter((l) => !pares.get(l).length).map((l) => ({ l, as: soltas.filter((a) => gemea(a, l)) }));
+  for (const { l, as } of cands) if (as.length === 1 && cands.filter((c) => c.as.includes(as[0])).length === 1) pares.set(l, as);
+  return pares;
+}
+function apostasDoGrupo(g, agora) {
+  const datas = new Map(g.apostas.map((a) => [a.idExterno, a]));
+  const out = [];
+  for (const e of g.paraPlanilhar ?? []) {
+    const a = datas.get(e.id);
+    const x = g.extras?.[e.id] ?? {};
+    const inicio = e.planilhar?.inicioEstimado ? null : e.planilhar?.inicio ?? null;
+    const feitaEm = x.feitaEm ?? (a?.dataDaAposta && !e.planilhar?.inicioEstimado ? a.data : inicio && inicio < agora ? inicio : agora);
+    out.push({ idExterno: e.id, ...x.betId ? { betId: x.betId } : {}, feitaEm, lidaEm: agora, valor: e.valor, moeda: e.moeda ?? g.saldo?.moeda ?? "USD", aberta: e.aberta, ...e.resultado ? { resultado: e.resultado } : {}, ...e.retorno != null ? { retorno: e.retorno } : {}, ...x.pernas?.length ? { pernas: x.pernas } : {}, ...e.planilhar ? { planilhar: e.planilhar } : {}, ...a?.descricao ? { descricao: a.descricao } : {}, ...a?.data ? { data: a.data } : {}, ...a?.idAntigo ? { idAntigo: a.idAntigo } : {} });
+  }
+  return out;
+}
+var chaveDia = (conta, dia) => `${conta}|${dia}`;
+var travada = (d, a) => !!d.fechados[chaveDia(a.conta, diaDe(a.feitaEm))];
+function registrarLeitura(d, grupos, casas, o) {
+  const desde = o.desde ? Date.parse(`${o.desde.slice(0, 10)}T03:00:00Z`) : 0;
+  for (const g of grupos) {
+    if (!LEITOR_PLANILHAR[g.leitor]) {
+      for (const [k, id] of Object.entries(d.logadas)) if (o.deslogadas?.includes(g.casaId ?? "") && d.contas[id]?.casaId === g.casaId) delete d.logadas[k];
+      continue;
+    }
+    const casa = casas.find((c) => c.id === g.casaId);
+    const lidas = apostasDoGrupo(g, o.agora);
+    const pares = paresDaLeitura(d, g.leitor, lidas);
+    const conta = contaDaLeitura(d, g, lidas, pares, casa, { agora: o.agora, desde });
+    if (!conta) continue;
+    conta.lidaEm = o.agora;
+    if (casa) conta.nomeCasa = nomeBase(casa.nome), conta.moeda = casa.moeda, conta.casaId = casa.id;
+    d.logadas[conta.casa] = conta.id;
+    const minhas = apostasDa(d, conta.id);
+    const vistas = /* @__PURE__ */ new Set();
+    for (const lida of lidas) {
+      const { idAntigo: _i, ...l } = lida;
+      const tem = minhas.find((a) => mesmaAposta(a, l)) ?? pares.get(lida).find((a) => a.conta === conta.id);
+      if (tem) vistas.add(tem);
+      if (!tem) {
+        if (Date.parse(l.feitaEm) < desde) continue;
+        if (pares.get(lida).some((a) => a.conta !== conta.id && (!!l.betId || !/:multipla:|:aovivo:/.test(l.idExterno)))) continue;
+        const id = `a${++d.seq}`;
+        const nova = { ...l, id, conta: conta.id, vistaEm: o.agora };
+        d.apostas[id] = nova;
+        minhas.push(nova);
+        vistas.add(nova);
+        delete d.fechados[chaveDia(conta.id, diaDe(nova.feitaEm))];
+        if (nova.feitaEm < conta.desde) conta.desde = nova.feitaEm;
+        continue;
+      }
+      if (travada(d, tem)) continue;
+      const { feitaEm, ...novo } = l;
+      if (!tem.aberta && l.aberta) continue;
+      delete tem.sumiu;
+      if (tem.aberta !== l.aberta || tem.resultado !== l.resultado) {
+        if (tem.planilhar?.freebet) delete tem.semLinha;
+        delete tem.naoVai;
+        delete tem.aMao;
+      }
+      const pior = temIdDaCasa(tem) && !temIdDaCasa(l);
+      if (pior) novo.idExterno = tem.idExterno;
+      if (!temIdDaCasa(tem) && temIdDaCasa(l) && g.extras?.[l.idExterno]?.feitaEm) {
+        delete d.fechados[chaveDia(conta.id, diaDe(feitaEm))];
+        tem.feitaEm = feitaEm;
+      }
+      const antes = tem.planilhar;
+      let planilhar2 = (pior ? antes : void 0) ?? l.planilhar ?? antes;
+      if (planilhar2?.inicioEstimado && antes?.inicio && !antes.inicioEstimado) planilhar2 = { ...planilhar2, inicio: antes.inicio }, delete planilhar2.inicioEstimado;
+      Object.assign(tem, { ...novo, planilhar: planilhar2, pernas: l.pernas ?? tem.pernas, betId: l.betId ?? tem.betId });
+    }
+    if (g.abertasNaCasa && (lidas.length || !g.abertasNaCasa.apostas.length)) {
+      for (const a of minhas) if (a.aberta && !vistas.has(a) && !g.abertasNaCasa.apostas.some((x) => x.idExterno === a.idExterno)) a.sumiu = true;
+    }
+  }
+  fecharDias(d, o.agora);
+}
+function conferirComPlanilha(d, respostas, o) {
+  const nomes = lerRedeProstake(respostas, []).planilhas.map((p2) => p2.nome).filter((n) => !ehPlanilhaVip(n));
+  if (!nomes.length) return;
+  const leitura = lerRedeProstake(respostas, nomes);
+  const planilhas = leitura.escolhidas;
+  const daMoeda = (m) => planilhas.filter((p2) => p2.moeda === m);
+  const linhas = new Map(leitura.apostas.map((l) => [l.id, l]));
+  const corpoRecorte = respostas.find((r) => r.operacao === OP_PS_RECORTE && !r.falhou)?.corpo;
+  const recorte = !!corpoRecorte;
+  const inicio = Math.max(o.corte ? Date.parse(o.corte) : -Infinity, recorte ? Date.parse(`${diaDe(o.agora).slice(0, 7)}-01T03:00:00Z`) - 15 * 864e5 : -Infinity) + 2 * 864e5;
+  const cobre = (...datas) => datas.every((x) => !x || Date.parse(x) >= inicio);
+  const nomesLidos = Array.isArray(corpoRecorte?.escolhidas) ? new Set(corpoRecorte.escolhidas.map((n) => normNome(String(n)))) : null;
+  const planilhasLidas = new Set(planilhas.filter((p2) => !nomesLidos || nomesLidos.has(normNome(p2.nome))).map((p2) => p2.id));
+  const marcar = (a, l) => {
+    a.ps = { id: l.id, planilha: l.planilhaId, resultado: l.resultado, lucro: l.lucro, data: l.data, em: o.agora };
+    delete a.semLinha;
+    delete a.parecida;
+    const { corrigiEm, ...semCorrigi } = a;
+    if (corrigiEm && l.resultado === "PENDENTE") delete a.corrigiEm;
+    else if (corrigiEm && !a.aberta && !a.insistiu && !bateComPlanilha(semCorrigi)) delete a.corrigiEm, a.voltou = true;
+  };
+  const presas = /* @__PURE__ */ new Set();
+  const livres = [];
+  for (const a of Object.values(d.apostas)) {
+    const l = a.ps && linhas.get(a.ps.id);
+    if (l) {
+      presas.add(l.id);
+      if (!travada(d, a)) marcar(a, l);
+    } else if (!travada(d, a)) {
+      if (a.ps && cobre(a.ps.data) && (!nomesLidos || !!a.ps.planilha && planilhasLidas.has(a.ps.planilha))) delete a.ps;
+      if (!a.ps) livres.push(a);
+    }
+  }
+  const porCasa = /* @__PURE__ */ new Map();
+  for (const a of livres) {
+    delete a.naoVai;
+    delete a.aMao;
+    const c = d.contas[a.conta];
+    if (!c) continue;
+    const k = `${c.casa}|${a.moeda}`;
+    const g = porCasa.get(k) ?? porCasa.set(k, { casa: { id: k, nome: c.nomeCasa, moeda: a.moeda, planilha: null, leitor: c.casa }, entradas: [] }).get(k);
+    g.entradas.push({ id: a.id, moeda: a.moeda, valor: a.valor, aberta: a.aberta, ...a.resultado ? { resultado: a.resultado } : {}, retorno: a.retorno ?? null, ...a.planilhar ? { planilhar: a.planilhar } : {} });
+  }
+  const casarCom = { USD: new Set(daMoeda("USD").map((p2) => p2.id)), BRL: new Set(daMoeda("BRL").map((p2) => p2.id)) };
+  const p = previaPlanilhador([...porCasa.values()], leitura.apostas.filter((l) => !presas.has(l.id)), (c) => daMoeda(c.moeda)[0] ?? null, { desde: 0, agora: Date.parse(o.agora), casarCom });
+  for (const { entrada, linha } of p.jaNaPlanilha) if (d.apostas[entrada.id]) marcar(d.apostas[entrada.id], linha);
+  const semDados = new Set(p.fora.filter((f) => f.motivo === "SEM_DADOS").map((f) => f.entrada.id));
+  for (const f of p.fora) {
+    const a = d.apostas[f.entrada.id];
+    if (a) a.naoVai = f.motivo === "CASHOUT_DEVOLVIDO" || f.motivo === "FREEBET_NAO_GREEN" || f.motivo === "FREEBET_ABERTA";
+    if (a && (f.motivo === "MULTIPLA" || f.motivo === "CASHOUT" || f.motivo === "MERCADO_NAO_RECONHECIDO" || f.motivo === "SEM_DADOS" || f.motivo === "RESULTADO_ESTRANHO")) a.aMao = f.texto;
+  }
+  const usadas = new Set(Object.values(d.apostas).flatMap((a) => a.ps ? [a.ps.id] : []));
+  const parecidaSemHora = (a) => !!a.planilhar?.inicioEstimado && leitura.apostas.some((l) => !usadas.has(l.id) && Math.abs(l.valor - a.valor) < 0.011 && l.odd != null && a.planilhar.odd != null && Math.abs(l.odd - a.planilhar.odd) <= 0.0101 && normNome(l.casa).startsWith(normNome(d.contas[a.conta]?.nomeCasa ?? "?").slice(0, 4)));
+  const parecidas = new Set(p.perguntas.map((q) => q.entrada.id));
+  for (const a of livres) {
+    if (a.ps) {
+      delete a.aMao;
+      continue;
+    }
+    if (!daMoeda(a.moeda).length) continue;
+    if (!a.planilhar || semDados.has(a.id)) delete a.semLinha;
+    else if (cobre(a.feitaEm, a.planilhar.inicio)) a.semLinha = true;
+    if (parecidas.has(a.id) || parecidaSemHora(a)) a.parecida = true;
+    else delete a.parecida;
+  }
+  fecharDias(d, o.agora);
+}
+var resultadoCasa = (a) => a.aberta ? null : a.planilhar?.meia ?? a.resultado ?? null;
+var lucroCasa = (a) => a.aberta || a.retorno == null ? !a.aberta && a.resultado === "RED" ? a.planilhar?.freebet ? 0 : -a.valor : null : r23(a.planilhar?.freebet ? Math.max(0, a.retorno) : a.retorno - a.valor);
+var planilhada = (a) => !!a.ps || !!a.naoVai || !!a.planilheiEm;
+var resolvida = (a) => !a.aberta || !!a.corrigiEm;
+function bateComPlanilha(a) {
+  if (a.corrigiEm || a.naoVai) return resolvida(a);
+  if (a.aberta) return false;
+  if (!a.ps) return !!a.planilheiEm;
+  if (a.ps.resultado === "PENDENTE") return false;
+  const l = lucroCasa(a);
+  return a.ps.resultado === resultadoCasa(a) || l != null && Math.abs(l - a.ps.lucro) <= Math.max(0.1, a.valor * 0.01);
+}
+var estadoAposta = (a) => !planilhada(a) ? a.semLinha ? "falta" : "semComparar" : bateComPlanilha(a) ? "ok" : "aguardando";
+var lucroDa = (a) => {
+  if (a.corrigiEm && a.ps && a.ps.resultado !== "PENDENTE") return a.ps.lucro;
+  return lucroCasa(a) ?? (a.ps && a.ps.resultado !== "PENDENTE" ? a.ps.lucro : 0);
+};
+function resumoDia(d, conta, dia) {
+  const apostas = apostasDa(d, conta).filter((a) => diaDe(a.feitaEm) === dia).sort((a, b) => a.feitaEm.localeCompare(b.feitaEm) || a.id.localeCompare(b.id));
+  const conte = (f2) => apostas.filter(f2).length;
+  const f = d.fechados[chaveDia(conta, dia)];
+  const falta = conte((a) => estadoAposta(a) === "falta");
+  const aguardando = conte((a) => estadoAposta(a) === "aguardando");
+  const semComparar = conte((a) => estadoAposta(a) === "semComparar");
+  return { dia, conta, moeda: d.contas[conta]?.moeda ?? "USD", apostas, n: apostas.length, planilhadas: conte(planilhada), resolvidas: conte(resolvida), batem: conte((a) => planilhada(a) && bateComPlanilha(a)), falta, aguardando, semComparar, lucro: f ? f.lucro : r23(apostas.reduce((s, a) => s + lucroDa(a), 0)), fechado: apostas.length > 0 && !falta && !aguardando && !semComparar, salvoEm: f?.em ?? apostas.map((a) => a.lidaEm).sort().at(-1) ?? null };
+}
+function fecharDias(d, agora) {
+  const dias = new Set(Object.values(d.apostas).map((a) => chaveDia(a.conta, diaDe(a.feitaEm))));
+  for (const k of dias) {
+    if (d.fechados[k]) continue;
+    const i = k.lastIndexOf("|");
+    const r = resumoDia(d, k.slice(0, i), k.slice(i + 1));
+    if (!r.fechado || r.apostas.some((a) => a.corrigiEm && (!a.ps || a.ps.em <= a.corrigiEm))) continue;
+    d.fechados[k] = { em: agora, apostas: r.apostas.map((a) => a.id), lucro: r.lucro };
+  }
+}
+function marcarAposta(d, id, oque, ligado, agora) {
+  const a = d.apostas[id];
+  if (!a) return;
+  const campo = oque === "corrigi" ? "corrigiEm" : oque === "copiei" ? "copiadaEm" : "planilheiEm";
+  if (ligado && oque === "corrigi" && a.voltou) a.insistiu = true;
+  if (ligado) a[campo] = agora;
+  else delete a[campo];
+  if (oque === "copiei") return;
+  delete d.fechados[chaveDia(a.conta, diaDe(a.feitaEm))];
+  fecharDias(d, agora);
+}
+var diasDaConta = (d, conta) => [...new Set(apostasDa(d, conta).map((a) => diaDe(a.feitaEm)))].sort().reverse().map((dia) => resumoDia(d, conta, dia));
+var estaLogada = (d, c) => d.logadas[c.casa] === c.id && !c.encerradaEm;
+function pendencias(d) {
+  const ordem = (a, b) => a.feitaEm.localeCompare(b.feitaEm) || a.id.localeCompare(b.id);
+  const vivas = Object.values(d.apostas).filter((a) => d.contas[a.conta]).sort(ordem);
+  const por = /* @__PURE__ */ new Map();
+  for (const a of vivas) if (estadoAposta(a) === "aguardando" && (!a.aberta || a.sumiu || !estaLogada(d, d.contas[a.conta]))) (por.get(a.conta) ?? por.set(a.conta, []).get(a.conta)).push(a);
+  const conferir = [...por].map(([c, apostas]) => ({ conta: d.contas[c], apostas }));
+  return { falta: vivas.filter((a) => estadoAposta(a) === "falta"), conferir, nConferir: conferir.reduce((s, x) => s + x.apostas.length, 0) };
+}
+function telaContas(d, agora, emJogo = () => null) {
+  const hoje = diaDe(agora);
+  const p = pendencias(d);
+  const linha = (c) => {
+    const logada = estaLogada(d, c);
+    const ultimo = diasDaConta(d, c.id)[0];
+    const doDia = logada ? resumoDia(d, c.id, hoje) : ultimo;
+    const falta = p.falta.filter((a) => a.conta === c.id).length;
+    const aguardando = p.conferir.find((x) => x.conta.id === c.id)?.apostas.length ?? 0;
+    const ej = logada ? emJogo(c) : null;
+    const partes = logada ? [`Hoje · ${doDia.n} ${doDia.n === 1 ? "aposta" : "apostas"}`, ...ej != null ? [`${dinheiro(ej, c.moeda)} em jogo`] : []] : aguardando ? ["Logue nela pra conferir"] : [ultimo ? `Último dia · ${diaCurto(ultimo.dia)}` : "Nenhuma aposta salva"];
+    return { conta: c, logada, sub: partes.join(" · "), falta, aguardando, semComparar: doDia?.semComparar ?? 0, feitas: doDia?.planilhadas ?? 0, total: doDia?.n ?? 0 };
+  };
+  const ativas = Object.values(d.contas).filter((c) => !c.encerradaEm);
+  const casas = [...new Map(ativas.map((c) => [c.casa, c.nomeCasa]))].map(([casa, nome]) => ({ casa, nome, contas: ativas.filter((c) => c.casa === casa).map(linha).sort((a, b) => Number(b.logada) - Number(a.logada) || b.conta.lidaEm.localeCompare(a.conta.lidaEm)) }));
+  return { casas, encerradas: Object.values(d.contas).filter((c) => c.encerradaEm).sort((a, b) => b.encerradaEm.localeCompare(a.encerradaEm)), pendencias: p };
+}
+var RES = { GREEN: "green", RED: "red", VOID: "anulada", CASHOUT: "cashout", MEIO_GREEN: "meio green", MEIO_RED: "meio red" };
+function cartaoAposta(a) {
+  const p = a.planilhar;
+  const oddTxt = p?.odd != null ? ` @ ${p.odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })}` : "";
+  const r = resultadoCasa(a);
+  const multipla = !!p?.multipla;
+  const mercado = [p?.mercado, p?.selecao].filter((x, i, l) => x && l.indexOf(x) === i).join(": ");
+  return { titulo: multipla ? `Múltipla · ${a.pernas?.length ?? "vários"} jogos` : p?.jogo || a.descricao || "Aposta sem o jogo", linhas: multipla && a.pernas?.length ? [...a.pernas.map((x) => `${x.jogo} · ${[x.mercado, x.selecao].filter(Boolean).join(": ")}`), ...oddTxt ? [`Odd total${oddTxt}`] : []] : [`${mercado || "Mercado não informado"}${oddTxt}`], hora: horaDe(a.feitaEm), dia: diaCurto(diaDe(a.feitaEm)), valor: dinheiro(a.valor, a.moeda), resultado: r ? RES[r] : "em aberto", tom: r === "GREEN" || r === "MEIO_GREEN" ? "ok" : r === "RED" || r === "MEIO_RED" ? "erro" : "" };
+}
+function textoCopiar(d, a) {
+  const c = d.contas[a.conta];
+  const p = a.planilhar;
+  const quando4 = p?.inicio && !p.inicioEstimado ? `${diaCurto(diaDe(p.inicio))} ${horaDe(p.inicio)}` : `${diaCurto(diaDe(a.feitaEm))} ${horaDe(a.feitaEm)} (hora da aposta)`;
+  const l = lucroCasa(a);
+  const r = resultadoCasa(a);
+  const u = a.moeda === "USD" ? "US$" : "R$";
+  const jogos = p?.multipla && a.pernas?.length ? [a.pernas.map((x) => `${x.jogo} (${[x.mercado, x.selecao].filter(Boolean).join(": ")})`).join(" + "), "Múltipla", "—"] : [p?.jogo || a.descricao || "—", p?.mercado || "—", p?.selecao || "—"];
+  return [c?.nomeCasa ?? "", quando4, ...jogos, p?.odd != null ? `@ ${p.odd.toFixed(2)}` : "odd —", `${u} ${a.valor.toFixed(2)}`, r ? `${RES[r]}${l != null ? ` (${l >= 0 ? "+" : ""}${l.toFixed(2)})` : ""}` : "pendente"].filter(Boolean).join(" · ");
 }
 var HOST_TERCEIRO = /intercom|useinsider|sanity\.io|google|gstatic|facebook|segment|sentry|datadog|hotjar|amplitude|mixpanel|cloudflareinsights|clarity|tiktok|doubleclick|onesignal|zendesk|livechat|fullstory|optimizely|launchdarkly|statsig|growthbook|braze|appsflyer|branch\.io|snapchat|twitter|bing|yandex|newrelic|bugsnag|logrocket|smartico|smartikowheel|smartigaming|walletconnect|web3modal|flowmetric|bundlecda|seon|\.on\.aws$|ipwho|ipapi|ipinfo|ip-api|ipify|ipgeolocation|geoip|jivosite|betsync/i;
 var BANCO_DO_SITE = /^(firestore\.googleapis\.com|[a-z0-9-]+\.firebaseio\.com|firebasestorage\.googleapis\.com)$/i;
@@ -3124,4 +4239,4 @@ function linhaEmApostas(previa, marcadas, duvidosa) {
   depois = Math.round(depois * 100) / 100;
   return { app, casa, depois, bate: Math.abs(depois - casa) <= 0.0100001 };
 }
-export { VERSAO_LEITORES, agruparPaginas, anonimizar, apostaDuvidosa, checagemDaLeitura, contarApostasLidas, fraseDaFalha, hostDe, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, textoApostasLidas, transacaoDuvidosa, transacaoNova };
+export { VERSAO_LEITORES, agruparPaginas, anonimizar, apostaDuvidosa, checagemDaLeitura, contarApostasLidas, diario_exports as diario, fraseDaFalha, hostDe, juntarSemResultado, linhaDaCasa, linhaEmApostas, montarAmostra, montarEnvio, resultadoDasCasas, temParaConferir, textoApostasLidas, transacaoDuvidosa, transacaoNova };

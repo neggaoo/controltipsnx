@@ -106,6 +106,16 @@ Toque em **Planilhar**. O painel lateral mostra as apostas novas que ainda não 
 ### Corrigir
 Toque em **Corrigir**. A Banca mostra as apostas que já terminaram nas casas, mas estão pendentes ou com resultado diferente na planilha. Confira e toque em **Gravar resultados**.
 
+### Contas (fechamento de cada dia)
+Usa mais de uma conta na mesma casa? A cada leitura, a Banca guarda as apostas com a conta em que foram feitas, mesmo depois de você sair dela.
+
+- Quando aparecer **Qual conta é essa?**, escreva um nome (ex.: conta2) e toque em **Salvar**.
+- Toque em **Contas** para ver cada conta e o fechamento de cada dia: quantas apostas, quantas na planilha e o lucro.
+- Em **Pendências** ficam as apostas que faltam planilhar (toque em **Copiar**) e os resultados para conferir, de todas as contas.
+- Corrigiu um resultado à mão na planilha? Toque em **Corrigi**.
+- Conta limitada? Abra a conta e toque em **Encerrar conta**. O histórico continua guardado.
+- Só a Stake e a Duel mostram em qual conta você está. Nas outras casas, se trocar de conta, abra a conta em **Contas** e toque em **Entrei em outra conta** antes de atualizar.
+
 ### Cópia de segurança
 De vez em quando: **Configurações → Meus dados → Baixar cópia**. Guarde o arquivo só para você.
 

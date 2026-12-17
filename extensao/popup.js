@@ -1,10 +1,12 @@
 import "./local.js";
 import { criar as criarAmigos } from "./amigos.js";
-import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, paginaNaoServe, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro, textoRestaurado, textoUltimaCopia } from "./regras.js";
+import { mesmaGuia, enderecoCurto, paginaParaConferir, AVISO_PERFIL_EXTRA, ehPerfilExtra, normPerfil, PLANILHAR_DESDE_PADRAO, APP_PADRAO, OPCOES_PADRAO, agruparPorCasa, paginasSemCasaVisiveis, casaDoSite, contasIrmas, ehMyBetsDuel, lerValorBr, limparDuplicadas, moedaDoTexto, ofereceAdicionarCasa, paginasSugeridas, prontidaoCasa, sugerirNome, textoTentativa, tipoDaPagina, tiposQueFaltam, paginaNaoServe, trocarConta, vincularPaginas, fraseCalma, fracaoCalma, detalhesCalma, extensaoTrabalhando, CSS_CALMA, faseAnimacao, linhaCasaSimples, trocarVersao, versaoNoDisco, textoVersaoNova, viradaEmLinhas, textoBateDinheiro, textoRestaurado, textoUltimaCopia } from "./regras.js";
 import { CSS_FILTROS, montarFiltros } from "./filtros.js";
 import { CSS_PLANILHAS, montarPlanilhas } from "./planilhas.js";
-document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_PLANILHAS + CSS_CALMA }));
-const st = { tela: "principal", painel: null, paginas: [], sites: {}, opcoes: { ...OPCOES_PADRAO }, statusCasas: {}, tentativas: {}, entrega: null, ignorados: [], progresso: null, calmaBarra: 0, calmaBarraVista: 0, appUrl: APP_PADRAO, aba: null, textoAba: "", quadros: [], quadrosSem: [], avisosAbertos: /* @__PURE__ */ new Set(), abertos: /* @__PURE__ */ new Set(), msg: null, form: null, banco: null, avancado: null };
+import { CSS_CONTAS, montarContas } from "./contas.js";
+import { lerDiario } from "./diario-loja.js";
+document.head.append(Object.assign(document.createElement("style"), { textContent: CSS_FILTROS + CSS_PLANILHAS + CSS_CALMA + CSS_CONTAS }));
+const st = { tela: "principal", painel: null, paginas: [], sites: {}, opcoes: { ...OPCOES_PADRAO }, statusCasas: {}, tentativas: {}, entrega: null, ignorados: [], progresso: null, painelPlan: null, calmaBarra: 0, calmaBarraVista: 0, appUrl: APP_PADRAO, aba: null, textoAba: "", quadros: [], quadrosSem: [], avisosAbertos: /* @__PURE__ */ new Set(), abertos: /* @__PURE__ */ new Set(), msg: null, form: null, banco: null, avancado: null, diario: null };
 function el(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -57,6 +59,7 @@ const hostDe = (url) => {
 };
 const casas = () => st.painel && !st.painel.erro ? st.painel.casas : [];
 const casaPorId = (id) => casas().find((c) => c.id === id);
+const CT = montarContas({ el, st, render: () => render(), casaPorId: (id) => casaPorId(id) });
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const TIPOS = { saldo: "Saldo", apostas: "Apostas", transacoes: "Transações" };
 const INSTRUCAO = { saldo: "Falta: abra a página da conta (com o saldo) e clique em Adicionar esta página.", apostas: 'Falta: abra "Minhas apostas" e clique em Adicionar esta página.', transacoes: 'Falta: abra "Histórico/Transações" e clique em Adicionar esta página.' };
@@ -284,7 +287,7 @@ function linhaCasaNova(casa, paginas) {
   const novaIncompleta = (casa.nova === true || !casa.ultimaLeituraEm) && !prontidaoCasa({ casa, paginas, status: s }).pronta;
   const aviso2 = problema || tt?.tipo === "confirmar" || !paginas.length || novaIncompleta;
   const etiqueta = tt?.tipo === "confirmar" ? "Para confirmar" : problema ? "Não lida" : !paginas.length ? "Sem página" : novaIncompleta ? "Falta configurar" : null;
-  return el("div", { class: `casa simples${d.fora ? " fora" : ""}`, "data-casa-simples": casa.id }, el("div", { class: "l1" }, avatar(casa.nome), el("div", { class: "nome" }, el("b", { text: casa.nome }), aviso2 ? el("button", { class: `etq ${problema ? "erro" : "ver"}`, title: tt?.texto ?? (s?.aviso || "Ver o aviso"), "aria-label": "Ver na engrenagem", text: etiqueta, onclick: () => (st.tela = "config-casas", st.msg = null, st.abertos.add(casa.id), render()) }) : null, el("div", { class: "l2", text: d.sub })), el("div", { class: "saldo" }, prog && prog.estado !== "pronta" ? "…" : valor(d.valor, casa.moeda), el(d.alerta ? "button" : "small", { class: d.alerta ? "emjogo alerta" : "emjogo", title: d.dica ?? void 0, "data-alerta-casa": d.alerta ? casa.id : void 0, "aria-label": d.alerta ? `${d.dica} Abrir o detalhe da ${casa.nome}.` : void 0, onclick: d.alerta ? () => (st.tela = "config-casas", st.msg = null, st.abertos.add(casa.id), render()) : void 0, text: maiuscula(d.textoEmJogo ?? `${valor(d.emJogo, casa.moeda)} em jogo`) })), el("button", { class: "mini", title: "Ler só esta casa", "aria-label": `Ler só a ${casa.nome}`, disabled: !paginas.length || !!st.progresso?.rodando, onclick: () => iniciar(casa.id) }, icone("ref"))));
+  return el("div", { class: `casa simples${d.fora ? " fora" : ""}`, "data-casa-simples": casa.id }, el("div", { class: "l1" }, avatar(casa.nome), el("div", { class: "nome" }, el("b", { text: CT.nomeNaLinha(casa.id) ?? casa.nome }), aviso2 ? el("button", { class: `etq ${problema ? "erro" : "ver"}`, title: tt?.texto ?? (s?.aviso || "Ver o aviso"), "aria-label": "Ver na engrenagem", text: etiqueta, onclick: () => (st.tela = "config-casas", st.msg = null, st.abertos.add(casa.id), render()) }) : null, el("div", { class: "l2", text: d.sub })), el("div", { class: "saldo" }, prog && prog.estado !== "pronta" ? "…" : valor(d.valor, casa.moeda), el(d.alerta ? "button" : "small", { class: d.alerta ? "emjogo alerta" : "emjogo", title: d.dica ?? void 0, "data-alerta-casa": d.alerta ? casa.id : void 0, "aria-label": d.alerta ? `${d.dica} Abrir o detalhe da ${casa.nome}.` : void 0, onclick: d.alerta ? () => (st.tela = "config-casas", st.msg = null, st.abertos.add(casa.id), render()) : void 0, text: maiuscula(d.textoEmJogo ?? `${valor(d.emJogo, casa.moeda)} em jogo`) })), el("button", { class: "mini", title: "Ler só esta casa", "aria-label": `Ler só a ${casa.nome}`, disabled: !paginas.length || !!st.progresso?.rodando, onclick: () => iniciar(casa.id) }, icone("ref"))));
 }
 const LOGO_FIXO = { stake: "--casa-salvia", oddsturbo: "--casa-laranja", jogai: "--casa-azul", duel: "--casa-areia", roobet: "--casa-amarelo", augebet: "--casa-rosa", auge: "--casa-rosa", "1win": "--casa-azul" };
 function logoCasa(casa) {
@@ -341,9 +344,10 @@ function palcoCalmo() {
   const pr = st.progresso;
   const nomes = Object.fromEntries(casas().map((c) => [c.id, c.nome]));
   const det = el("pre", { id: "calma-det", hidden: !st.calmaDetalhes, text: detalhesCalma(pr, nomes) });
-  const frase = fraseCalma({ botao: pr?.botao, parando: pr?.parando });
+  const soPainel = !pr?.rodando;
+  const frase = soPainel ? fraseCalma({ botao: st.painelPlan?.botao, fase: "prostake" }) : fraseCalma({ botao: pr?.botao, parando: pr?.parando });
   queueMicrotask(() => st.calmaFrase = frase);
-  return el("div", { class: "calma", id: "calma", "aria-live": "polite" }, el("div", { class: "frase" }, el("span", { class: `t${frase === st.calmaFrase ? " fixa" : ""}`, text: frase }), ...[0, 200, 400].map((d) => el("span", { class: "pt", text: ".", style: faseAnimacao(1600, Date.now() - d) }))), barraCalma(), pr?.parando ? null : el("button", { class: "lk", id: "calma-parar", text: "Parar", onclick: () => chrome.runtime.sendMessage({ tipo: "parar" }) }), el("button", { class: "lk", id: "calma-ver", "aria-expanded": String(!!st.calmaDetalhes), text: st.calmaDetalhes ? "esconder detalhes" : "ver detalhes", onclick: () => (st.calmaDetalhes = !st.calmaDetalhes, render()) }), det);
+  return el("div", { class: "calma", id: "calma", "aria-live": "polite" }, el("div", { class: "frase" }, el("span", { class: `t${frase === st.calmaFrase ? " fixa" : ""}`, text: frase }), ...[0, 200, 400].map((d) => el("span", { class: "pt", text: ".", style: faseAnimacao(1600, Date.now() - d) }))), barraCalma(soPainel ? "prostake" : void 0), pr?.parando || soPainel ? null : el("button", { class: "lk", id: "calma-parar", text: "Parar", onclick: () => chrome.runtime.sendMessage({ tipo: "parar" }) }), el("button", { class: "lk", id: "calma-ver", "aria-expanded": String(!!st.calmaDetalhes), text: st.calmaDetalhes ? "esconder detalhes" : "ver detalhes", onclick: () => (st.calmaDetalhes = !st.calmaDetalhes, render()) }), det);
 }
 function patrimonioNovo(pn) {
   return el("div", { class: "sec" }, topoNovo(pn), cartaoVirada(pn.conferencia?.virada, confirmarVirada));
@@ -397,10 +401,10 @@ function topoNovo(pn) {
   const linhaDinheiro = q?.linhas.find((l) => l.chave === "dinheiro");
   const bate = linhaDinheiro ? !!linhaDinheiro.ok : null;
   const dif = conta && typeof conta.real === "number" && typeof conta.esperado === "number" ? Math.round((conta.real - conta.esperado) * 100) / 100 : null;
-  const itens = itensParaVer(q);
+  const itens = [...itensParaVer(q), ...CT.itens()];
   const aberto = !!st.paraVerAberto;
   const lucro = p?.lucro;
-  return el("div", { class: "topo2", id: "topo2" }, el("div", { class: "t2-rot", text: p?.mes ? `Patrimônio de ${p.mes}` : "Patrimônio" }), el("div", { class: "t2-valor", id: "t2-valor", text: dinheiroColado(Number(p?.valor ?? pn.patrimonioTotal) || 0) }), p ? el("div", { class: `t2-lucro ${lucro == null ? "fraco" : lucro < 0 ? "neg" : "pos"}`, id: "t2-lucro", text: lucro == null ? "Lucro do mês: rode o Atualizar" : `${lucro < 0 ? "−" : "+"} ${dinheiroColado(Math.abs(lucro))} no mês` }) : null, el("div", { class: "t2-cols" }, typeof base === "number" ? el("div", { class: "t2-col" }, el("small", { text: "Banca base" }), el("b", { id: "t2-base", text: dinheiroColado(base) })) : null, typeof pn.patrimonioTotal === "number" ? el("div", { class: "t2-col" }, el("small", { text: "Dinheiro de hoje" }), el("b", { id: "dinheiro-hoje", class: bate === false ? "t2-aviso" : "", text: dinheiroColado(pn.patrimonioTotal) })) : null), bate == null ? null : el(linhaDinheiro.href ? "button" : "div", { class: `t2-linha ${bate ? "ok" : "t2-aviso"}`, id: "chip-conf", onclick: linhaDinheiro.href ? () => abrirNoApp(linhaDinheiro.href) : null }, el("span", { class: "t2-esq", text: textoBateDinheiro(bate, dif) }), linhaDinheiro.href ? el("span", { class: "t2-dir fraco", text: "›" }) : null), itens.length ? el("div", { class: "t2-ver", id: "quadro-conf" }, el("button", { class: "t2-linha t2-abre", id: "para-ver", "aria-expanded": String(aberto), onclick: () => (st.paraVerAberto = !aberto, render()) }, el("span", { class: "t2-esq", text: `${itens.length} ${itens.length === 1 ? "coisa para ver" : "coisas para ver"}` }), el("span", { class: "t2-dir fraco", text: aberto ? "▴" : "▾" })), aberto ? itens.map((i) => el("button", { class: "t2-linha t2-item", title: `${i.nome} · ${i.valor}`, onclick: () => abrirNoApp(i.href) }, el("span", { class: "t2-esq", text: i.nome }), el("span", { class: "t2-dir t2-aviso" }, el("span", { class: "t2-txt", text: i.valor }), el("span", { class: "t2-seta", text: "›" })))) : null) : null, pn.aConfirmar ? el("button", { class: "lk", id: "ir-entrada", onclick: () => abrirNoApp("/entrada") }, `${plural(pn.aConfirmar, "item espera", "itens esperam")} sua confirmação`) : null);
+  return el("div", { class: "topo2", id: "topo2" }, el("div", { class: "t2-rot", text: p?.mes ? `Patrimônio de ${p.mes}` : "Patrimônio" }), el("div", { class: "t2-valor", id: "t2-valor", text: dinheiroColado(Number(p?.valor ?? pn.patrimonioTotal) || 0) }), p ? el("div", { class: `t2-lucro ${lucro == null ? "fraco" : lucro < 0 ? "neg" : "pos"}`, id: "t2-lucro", text: lucro == null ? "Lucro do mês: rode o Atualizar" : `${lucro < 0 ? "−" : "+"} ${dinheiroColado(Math.abs(lucro))} no mês` }) : null, el("div", { class: "t2-cols" }, typeof base === "number" ? el("div", { class: "t2-col" }, el("small", { text: "Banca base" }), el("b", { id: "t2-base", text: dinheiroColado(base) })) : null, typeof pn.patrimonioTotal === "number" ? el("div", { class: "t2-col" }, el("small", { text: "Dinheiro de hoje" }), el("b", { id: "dinheiro-hoje", class: bate === false ? "t2-aviso" : "", text: dinheiroColado(pn.patrimonioTotal) })) : null), bate == null ? null : el(linhaDinheiro.href ? "button" : "div", { class: `t2-linha ${bate ? "ok" : "t2-aviso"}`, id: "chip-conf", onclick: linhaDinheiro.href ? () => abrirNoApp(linhaDinheiro.href) : null }, el("span", { class: "t2-esq", text: textoBateDinheiro(bate, dif) }), linhaDinheiro.href ? el("span", { class: "t2-dir fraco", text: "›" }) : null), itens.length ? el("div", { class: "t2-ver", id: "quadro-conf" }, el("button", { class: "t2-linha t2-abre", id: "para-ver", "aria-expanded": String(aberto), onclick: () => (st.paraVerAberto = !aberto, render()) }, el("span", { class: "t2-esq", text: `${itens.length} ${itens.length === 1 ? "coisa para ver" : "coisas para ver"}` }), el("span", { class: "t2-dir fraco", text: aberto ? "▴" : "▾" })), aberto ? itens.map((i) => el("button", { class: "t2-linha t2-item", title: `${i.nome} · ${i.valor}`, onclick: () => i.abrir ? i.abrir() : abrirNoApp(i.href) }, el("span", { class: "t2-esq", text: i.nome }), el("span", { class: "t2-dir t2-aviso" }, el("span", { class: "t2-txt", text: i.valor }), el("span", { class: "t2-seta", text: "›" })))) : null) : null, pn.aConfirmar ? el("button", { class: "lk", id: "ir-entrada", onclick: () => abrirNoApp("/entrada") }, `${plural(pn.aConfirmar, "item espera", "itens esperam")} sua confirmação`) : null);
 }
 async function confirmarVirada(sobra) {
   try {
@@ -448,7 +452,7 @@ function telaPrincipal() {
   const pn = st.painel;
   const { linhas, semCasa } = agruparPorCasa(st.paginas, casas());
   const marcadas = linhas.filter((l) => l.casa.incluirNoAtualizar && l.paginas.length).length;
-  const rodando = !!st.progresso?.rodando;
+  const rodando = extensaoTrabalhando(st.progresso, st.painelPlan, Date.now());
   const partes = [topo(), caixaMsg()];
   if (rodando) return [...partes, palcoCalmo()];
   if (st.painel == null) return [...partes, el("div", { class: "esqueleto", id: "carregando", role: "status", "aria-label": "Carregando" }, el("div", { class: "esq-bloco alto" }), el("div", { class: "esq-bloco" }), el("div", { class: "esq-bloco" }))];
@@ -458,7 +462,7 @@ function telaPrincipal() {
     partes.push(patrimonioNovo(pn));
   }
   if (pn && !pn.erro && st.banco) partes.push(formBanco());
-  partes.push(avisoRestauro());
+  partes.push(avisoRestauro(), CT.pergunta());
   partes.push(...amigos.cartoes());
   const aba = abaDeSite();
   if (aba && st.quadrosSem?.length && ehMyBetsDuel(aba.url) && st.paginas.some((p) => p.url === aba.url || ehMyBetsDuel(p.url) && new URL(p.url).origin === new URL(aba.url).origin)) partes.push(el("div", { class: "card-site", id: "semPermQuadro" }, avatar("Duel"), el("div", {}, el("b", { text: "My Bets da Duel" }), el("small", { text: `Falta a permissão do quadro do sportsbook (${st.quadrosSem.map((o) => new URL(o).hostname).join(", ")}): sem ela as apostas abertas não são lidas.` })), el("button", { class: "btn peq", text: "Dar permissão do quadro", onclick: darPermissaoQuadro })));
@@ -478,6 +482,7 @@ function telaPrincipal() {
   } else if (pn && !pn.erro) {
     partes.push(el("div", { class: "nota", text: 'Nenhuma casa com página lembrada. Abra o site de uma casa (logado) e abra esta janela, ou use "+ Nova casa".' }));
   }
+  partes.push(CT.atalho());
   const gruposSem = paginasSemCasaVisiveis(semCasa, casas(), st.sites);
   if (gruposSem.length) {
     partes.push(el("div", { class: "cab", id: "semCasaCab" }, el("span", { text: `Páginas sem casa (${gruposSem.length})` }), el("span", { text: "são lidas" })));
@@ -640,7 +645,7 @@ function caixaPlanilhas() {
 const telaConfigPlanilhas = () => [voltar("Planilhas do ProStake", "config", "Escolha onde conferir e onde lançar"), caixaMsg(), ehPerfilExtra(st.opcoes) ? el("div", { class: "nota", text: AVISO_PERFIL_EXTRA }) : caixaPlanilhas()];
 function atualizarPalco() {
   const palco = document.getElementById("calma");
-  if (!palco || st.tela !== "principal" || !st.progresso?.rodando || false) return false;
+  if (!palco || st.tela !== "principal" || !extensaoTrabalhando(st.progresso, st.painelPlan, Date.now())) return false;
   const novo = palcoCalmo();
   const t = palco.querySelector(".frase .t");
   const tn = novo.querySelector(".frase .t");
@@ -658,11 +663,24 @@ function render() {
     if (!st.calmaUsada) st.calmaBarra = st.calmaBarraVista = 0;
   });
   const tela = document.getElementById("tela");
-  const telas = { ...amigos.telas, principal: amigos.pronto() ? telaPrincipal : amigos.telas.inicio, adicionar: telaAdicionar, config: telaConfig, "config-casas": telaConfigCasas, "config-planilhas": telaConfigPlanilhas, "config-avancado": telaConfigAvancado };
+  const telas = { ...amigos.telas, principal: amigos.pronto() ? telaPrincipal : amigos.telas.inicio, adicionar: telaAdicionar, config: telaConfig, "config-casas": telaConfigCasas, "config-planilhas": telaConfigPlanilhas, "config-avancado": telaConfigAvancado, ...CT.telas };
   tela.replaceChildren(...[(telas[st.tela] ?? telaPrincipal)()].flat().filter((x) => x != null && x !== false));
 }
 const amigos = criarAmigos({ st, el, api, aviso, render: () => render(), voltar, caixaMsg, valor, lerValorBr, salvarLocal, carregarPainel, abaDeSite, hostDe, abrir: abrirNoApp });
+let timerPainelPlan = null;
+function definirPainelPlan(v) {
+  st.painelPlan = v ?? null;
+  clearTimeout(timerPainelPlan);
+  const falta = Number(st.painelPlan?.ate) - Date.now();
+  if (Number.isFinite(falta) && falta > 0) timerPainelPlan = setTimeout(() => render(), falta + 50);
+}
 chrome.storage.onChanged.addListener(async (mud, area) => {
+  if (area === "session" && mud.painelPlanilhador) {
+    const antes = extensaoTrabalhando(st.progresso, st.painelPlan, Date.now());
+    definirPainelPlan(mud.painelPlanilhador.newValue);
+    if (antes && !extensaoTrabalhando(st.progresso, st.painelPlan, Date.now())) await carregarPainel();
+    render();
+  }
   if (area === "session" && mud.progresso) {
     const antes = st.progresso?.rodando;
     st.progresso = mud.progresso.newValue ?? null;
@@ -677,6 +695,10 @@ chrome.storage.onChanged.addListener(async (mud, area) => {
     if (mud.sites) st.sites = mud.sites.newValue ?? {};
     if (mud.opcoes) st.opcoes = { ...OPCOES_PADRAO, ...mud.opcoes.newValue ?? {} };
     render();
+  }
+  if (area === "local" && mud.diario) {
+    st.diario = await lerDiario();
+    if (document.activeElement?.id !== "nome-conta") render();
   }
   if (area === "local" && mud.statusCasas) {
     st.statusCasas = mud.statusCasas.newValue ?? {};
@@ -694,9 +716,11 @@ chrome.storage.onChanged.addListener(async (mud, area) => {
   });
   const l = await chrome.storage.local.get(["paginas", "sites", "opcoes", "statusCasas", "appUrl", "tentativas", "entrega", "ignorados", "configRestaurada", "restauroErro", "copiaConfig"]);
   Object.assign(st, { paginas: l.paginas ?? [], sites: l.sites ?? {}, opcoes: { ...OPCOES_PADRAO, ...l.opcoes ?? {} }, statusCasas: l.statusCasas ?? {}, tentativas: l.tentativas ?? {}, entrega: l.entrega ?? null, ignorados: Array.isArray(l.ignorados) ? l.ignorados : [], appUrl: (l.appUrl ?? APP_PADRAO).replace(/\/+$/, ""), restaurada: l.configRestaurada ?? null, restauroErro: l.restauroErro ?? null, copiaConfig: l.copiaConfig ?? null });
+  st.diario = await lerDiario().catch(() => null);
   chrome.runtime.sendMessage({ tipo: "restaurarConfig" }).catch(() => {
   });
   st.progresso = (await chrome.storage.session.get("progresso")).progresso ?? null;
+  definirPainelPlan((await chrome.storage.session.get("painelPlanilhador").catch(() => ({}))).painelPlanilhador ?? null);
   const abaTeste = Number(new URLSearchParams(location.search).get("aba"));
   const [aba] = abaTeste ? [await chrome.tabs.get(abaTeste).catch(() => null)] : await chrome.tabs.query({ active: true, currentWindow: true });
   st.aba = aba ?? null;

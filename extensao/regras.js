@@ -16,7 +16,7 @@ export const ROTA_STAKE_RETIRADAS = "^(/[a-z]{2}(-[a-z]{2})?)?/transactions/with
 export const ROTA_STAKE_BONUS = "^(/[a-z]{2}(-[a-z]{2})?)?/transactions/(?!deposits/?$|withdrawals/?$)[a-z-]+/?$";
 export const rotaPermitida = (passo, caminho) => !!passo?.rota && new RegExp(passo.rota, "i").test(caminho);
 export const RE_SITE_LUMOS = /(^|\.)(auge\.bet|jogai\.bet)$/i;
-export const ABAS_AUTORIZADAS = [{ casa: /(^|\.)stake\./i, passos: [{ aba: "Ativo", rota: ROTA_STAKE_ATIVO }, { aba: "Definido", maisAntigas: true, rota: ROTA_STAKE_DEFINIDO, caminho: "/my-bets/sports/settled", avisarSe: "Ativo" }, { aba: "Depósitos" }, { aba: "Retiradas", rota: ROTA_STAKE_RETIRADAS, caminho: "/transactions/withdrawals", avisarSe: "Depósitos", falta: "os saques não foram lidos (o saldo pode cair sem explicação)" }], lerAntesAmostra: { rota: ROTA_STAKE_BONUS, aba: "Bônus" } }, { casa: /(^|\.)duel\./i, url: /[?&]bt-path=(\/|%2F)bets/i, quadros: true, passos: [{ aba: "Open", quadros: true, paginar: true }, { aba: "All", quadros: true, seQuadroOk: true, paginar: true }] }, { casa: /(^|\.)duel\./i, abas: [], pronto: /^Transactions$[\s\S]*^Time$(?:\n+[^\n]+){1,2}\n+\$[\d,]+\.\d{2}$/m }, { casa: RE_SITE_LUMOS, url: /\/sportsbook\/bets\/?(?:[?#]|$)/i, abas: [], esperarRede: "betby:apostas", betbyDireto: true }, { casa: RE_SITE_LUMOS, url: /\/transactions?\/?(?:[?#]|$)/i, abas: [], esperarRede: "augebet:transacoes", redeMinimo: 1 }, { casa: RE_SITE_LUMOS, abas: [] }, { casa: /(^|\.)oddsturbo\.com$/i, umaVezPorCaminho: /^\/minhas-apostas\/?$/i, nomeCaminho: "Minhas Apostas", lerAntes: true, passos: [{ aba: "Em Aberto" }, { aba: "Resolvidas", abrirResolvidas: true }] }, { casa: /(^|\.)velvetspin\.[a-z]+$/i, lerAntes: true, passos: [], carregarMais: 15 }, { casa: /(^|\.)p2p\.me$/i, url: /\/transactions\/?(?:[?#]|$)/i, abas: [], pronto: /^ID:\s?\d+$/m }, { casa: /(^|\.)p2p\.me$/i, abas: [] }, { casa: /(^|\.)1win\./i, conteudo: ({ titulo = "", texto = "" }) => (texto.match(/^Aposta\s*(?:\n\s*)?\/\s*(?:\n\s*)?(Possível vitória|Ganhos)\s*$/gim) ?? []).length >= 2 && /^USDC[  ]\d/m.test(texto) || /^Histórico de apostas$/im.test(texto) && (/^Histórico de transações$/im.test(texto) || /\bUSDC\b/.test(texto)) && (/\b1win\b/i.test(titulo) || /\b1win\b/i.test(texto) || /^Histórico de transações$/im.test(texto) && /\bUSDC\b/.test(texto)), lerAntes: true, naoSelecionavel: /^USDC\s+[\d.]*\d,\d{2}$/, moedaTopo: "USDC", esperarTopo: true, esperarRede: "1win:apostas", passos: [{ abrir: "Histórico de transações", opcional: true }, { aba: "Depósitos", noDialogo: true }, { aba: "Saques", noDialogo: true }, { fechar: true }], cupom: "Cupom de apostas" }, { casa: /(^|\.)roobet\./i, umaVezPorSite: true, passos: [{ abrir: "History", tituloExato: true, exigir: ["Deposits", "Withdrawals"] }, { aba: "Deposits", noDialogo: true, paginar: true }, { aba: "Withdrawals", noDialogo: true, paginar: true }, { aba: "Bets", noDialogo: true, paginar: true, detalhes: true }, { fechar: true }] }];
+export const ABAS_AUTORIZADAS = [{ casa: /(^|\.)stake\./i, passos: [{ aba: "Ativo", rota: ROTA_STAKE_ATIVO }, { aba: "Definido", maisAntigas: true, rota: ROTA_STAKE_DEFINIDO, caminho: "/my-bets/sports/settled", avisarSe: "Ativo" }, { aba: "Depósitos" }, { aba: "Retiradas", rota: ROTA_STAKE_RETIRADAS, caminho: "/transactions/withdrawals", avisarSe: "Depósitos", falta: "os saques não foram lidos (o saldo pode cair sem explicação)" }], lerAntesAmostra: { rota: ROTA_STAKE_BONUS, aba: "Bônus" } }, { casa: /(^|\.)duel\./i, url: /[?&]bt-path=(\/|%2F)bets/i, quadros: true, passos: [{ aba: "Open", quadros: true, paginar: true }, { aba: "All", quadros: true, seQuadroOk: true, paginar: true }] }, { casa: /(^|\.)duel\./i, abas: [], pronto: /^Transactions$[\s\S]*^Time$(?:\n+[^\n]+){1,2}\n+\$[\d,]+\.\d{2}$/m }, { casa: RE_SITE_LUMOS, url: /\/sportsbook\/bets\/?(?:[?#]|$)/i, abas: [], esperarRede: "betby:apostas", betbyDireto: true }, { casa: RE_SITE_LUMOS, url: /\/transactions?\/?(?:[?#]|$)/i, abas: [], esperarRede: "augebet:transacoes", redeMinimo: 1 }, { casa: RE_SITE_LUMOS, abas: [] }, { casa: /(^|\.)oddsturbo\.com$/i, umaVezPorCaminho: /^\/minhas-apostas\/?$/i, nomeCaminho: "Minhas Apostas", lerAntes: true, passos: [{ aba: "Em Aberto" }, { aba: "Resolvidas", abrirResolvidas: true }] }, { casa: /(^|\.)velvetspin\.[a-z]+$/i, lerAntes: true, passos: [], carregarMais: 15 }, { casa: /(^|\.)golazo44\.com$/i, url: /\/my-bets\/active-wagers\/?(?:[?#]|$)/i, abas: [], pronto: /^(?:Saldo|Balance)\s*\n\s*\$[\s\S]*^(?:INFO\s*\n\s*\S|Suas apostas ativas aparecerão aqui|Your active wagers will show up here)/m }, { casa: /(^|\.)golazo44\.com$/i, abas: [] }, { casa: /(^|\.)p2p\.me$/i, url: /\/transactions\/?(?:[?#]|$)/i, abas: [], pronto: /^ID:\s?\d+$/m }, { casa: /(^|\.)p2p\.me$/i, abas: [] }, { casa: /(^|\.)1win\./i, conteudo: ({ titulo = "", texto = "" }) => (texto.match(/^Aposta\s*(?:\n\s*)?\/\s*(?:\n\s*)?(Possível vitória|Ganhos)\s*$/gim) ?? []).length >= 2 && /^USDC[  ]\d/m.test(texto) || /^Histórico de apostas$/im.test(texto) && (/^Histórico de transações$/im.test(texto) || /\bUSDC\b/.test(texto)) && (/\b1win\b/i.test(titulo) || /\b1win\b/i.test(texto) || /^Histórico de transações$/im.test(texto) && /\bUSDC\b/.test(texto)), lerAntes: true, naoSelecionavel: /^USDC\s+[\d.]*\d,\d{2}$/, moedaTopo: "USDC", esperarTopo: true, esperarRede: "1win:apostas", passos: [{ abrir: "Histórico de transações", opcional: true }, { aba: "Depósitos", noDialogo: true }, { aba: "Saques", noDialogo: true }, { fechar: true }], cupom: "Cupom de apostas" }, { casa: /(^|\.)roobet\./i, umaVezPorSite: true, passos: [{ abrir: "History", tituloExato: true, exigir: ["Deposits", "Withdrawals"] }, { aba: "Deposits", noDialogo: true, paginar: true }, { aba: "Withdrawals", noDialogo: true, paginar: true }, { aba: "Bets", noDialogo: true, paginar: true, detalhes: true }, { fechar: true }] }];
 const RE_DATA_ROOBET = /^(\d{2})\/(\d{2})\/(\d{2}) (\d{1,2}):(\d{2}) ?(am|pm)$/i;
 const RE_LUCRO_ROOBET = /^(-)?\s*\$([\d,]+\.\d{2})$/;
 export function chaveLinhaRoobet(celulas) {
@@ -117,6 +117,31 @@ export function stakeCobreDesde(paginas, desdeIso) {
     if (!ts.length || Math.min(...ts) > t) return false;
   }
   return true;
+}
+const nomeCasaPs = (s) => String(s ?? "").replace(/\s*\(.*\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export function pendenteStakeMaisAntiga(pendentes, casas) {
+  const nomes = new Set((casas ?? []).filter((c) => c?.leitor === "stake" && c.nome).map((c) => nomeCasaPs(c.nome)));
+  nomes.add("stake");
+  let min = null;
+  for (const b of Array.isArray(pendentes) ? pendentes : []) {
+    if (b?.result !== "pending" || !nomes.has(nomeCasaPs(b.bookmaker))) continue;
+    const t = Date.parse(b.bet_date ?? "");
+    if (Number.isFinite(t) && (min === null || t < min)) min = t;
+  }
+  return min === null ? null : new Date(min).toISOString();
+}
+export function alvoDosBotoes({ botao, alvoApp, pendenteStake, desdePlanilhar: desdePlanilhar2 }) {
+  const ts = [alvoApp, pendenteStake, botao === "planilhar" ? desdePlanilhar2 : null].filter((d) => typeof d === "string" && Number.isFinite(Date.parse(d)));
+  return ts.length ? ts.reduce((a, b) => Date.parse(b) < Date.parse(a) ? b : a) : null;
+}
+export function pendentesDaLeitura(paginas) {
+  const ps = (paginas ?? []).find((p) => p?.fonte === "prostake");
+  const ap = (Array.isArray(ps?.rede) ? ps.rede : []).filter((r) => r?.operacao === "prostake:apostas" && Array.isArray(r.corpo)).flatMap((r) => r.corpo);
+  return ap.filter((b) => b?.result === "pending");
+}
+export function atualizarCobreBotao({ botao, paginas, casas, desdePlanilhar: desdePlanilhar2 }) {
+  const alvo = alvoDosBotoes({ botao, alvoApp: null, pendenteStake: pendenteStakeMaisAntiga(pendentesDaLeitura(paginas), casas), desdePlanilhar: desdePlanilhar2 });
+  return alvo ? stakeCobreDesde(paginas, alvo) : true;
 }
 export function decidirDefinido({ alvo, resumo, paginas, ativas = null, faltaram = 0 }) {
   const t = Date.parse(alvo ?? "");
@@ -360,7 +385,7 @@ export function amostraAntes(regra, url) {
     return null;
   }
 }
-const SUGESTOES = [{ casa: RE_SITE_LUMOS, paginas: [{ caminho: "/sportsbook/bets", tem: /\/sportsbook\/bets\/?$/, titulo: "Minhas apostas" }] }, { casa: /(^|\.)stake\./i, paginas: [{ caminho: "/sports/my-bets", tem: /\/my-bets(\/|$)/, titulo: "Minhas Apostas (Stake)" }] }, { casa: /(^|\.)duel\./i, paginas: [{ caminho: "/transactions/bets-sports", tem: /\/transactions\/bets-sports\/?$/, titulo: "Transactions, Sports (Duel)" }, { caminho: "/transactions/deposits", tem: /\/transactions\/deposits\/?$/, titulo: "Transactions, Deposits (Duel)" }, { caminho: "/transactions/withdrawals", tem: /\/transactions\/withdrawals\/?$/, titulo: "Transactions, Withdrawals (Duel)" }] }];
+const SUGESTOES = [{ casa: RE_SITE_LUMOS, paginas: [{ caminho: "/sportsbook/bets", tem: /\/sportsbook\/bets\/?$/, titulo: "Minhas apostas" }] }, { casa: /(^|\.)stake\./i, paginas: [{ caminho: "/sports/my-bets", tem: /\/my-bets(\/|$)/, titulo: "Minhas Apostas (Stake)" }] }, { casa: /(^|\.)golazo44\.com$/i, paginas: [{ caminho: "/my-bets/active-wagers", tem: /\/my-bets\/active-wagers\/?$/, titulo: "Apostas pendentes (Golazo44)" }] }, { casa: /(^|\.)duel\./i, paginas: [{ caminho: "/transactions/bets-sports", tem: /\/transactions\/bets-sports\/?$/, titulo: "Transactions, Sports (Duel)" }, { caminho: "/transactions/deposits", tem: /\/transactions\/deposits\/?$/, titulo: "Transactions, Deposits (Duel)" }, { caminho: "/transactions/withdrawals", tem: /\/transactions\/withdrawals\/?$/, titulo: "Transactions, Withdrawals (Duel)" }] }];
 export function paginasSugeridas(paginas) {
   const porSite = /* @__PURE__ */ new Map();
   for (const p of paginas) {
@@ -559,6 +584,11 @@ export function repetirLeitura(lidas) {
   return uteis.length > 0 && uteis.every((l) => !l.texto) && uteis.some((l) => l.causa === "temporario");
 }
 const RE_NAO_REPETIR = /parada pela janela|sem permiss|entre na conta|sem login|fa[çc]a login|n[ãa]o est[áa] logad/i;
+export function confirmarListaVazia(lidas, novas, vazia) {
+  const uteis = (ls) => (Array.isArray(ls) ? ls : []).filter((l) => l?.texto && !l.soAmostra);
+  if (!uteis(novas).length) return lidas.map((l) => vazia(l) ? { ...l, aviso: [l.aviso, "a lista de apostas veio vazia e não deu para confirmar: o em jogo continua o da leitura anterior"].filter(Boolean).join(" | ") } : l);
+  return novas.map((l) => vazia(l) ? { ...l, semAbertasConfirmada: true } : l);
+}
 export function motivoRepetir(lidas, falhou = () => false) {
   const uteis = (Array.isArray(lidas) ? lidas : []).filter((l) => l && !l.soAmostra);
   if (!uteis.length) return null;
@@ -1102,8 +1132,8 @@ export function desdePlanilhar(dia) {
   const t = Date.parse(`${d}T03:00:00.000Z`);
   return new Date(Number.isFinite(t) ? t : Date.parse(`${PLANILHAR_DESDE_PADRAO}T03:00:00.000Z`)).toISOString();
 }
-export const LEITORES_PLANILHAR = /* @__PURE__ */ new Set(["stake", "duel", "augebet", "jogai", "1win", "oddsturbo", "velvetspin"]);
-export const LEITOR_DO_SITE = [{ leitor: "stake", nome: "Stake", site: /(^|\.)stake\./i, exemplo: "stake.com" }, { leitor: "duel", nome: "Duel", site: /(^|\.)duel\.[a-z]+$/i, exemplo: "duel.com" }, { leitor: "1win", nome: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i, exemplo: "1win.com" }, { leitor: "roobet", nome: "Roobet", site: /(^|\.)roobet\.[a-z]+$/i, exemplo: "roobet.com" }, { leitor: "augebet", nome: "Augebet", site: /(^|\.)auge\.bet$/i, exemplo: "auge.bet" }, { leitor: "jogai", nome: "Jogai", site: /(^|\.)jogai\.bet$/i, exemplo: "jogai.bet" }, { leitor: "p2p", nome: "P2P", site: /(^|\.)p2p\.me$/i, exemplo: "p2p.me" }, { leitor: "oddsturbo", nome: "OddsTurbo", site: /(^|\.)oddsturbo\.com$/i, exemplo: "oddsturbo.com" }, { leitor: "velvetspin", nome: "Velvetspin", site: /(^|\.)velvetspin\.[a-z]+$/i, exemplo: "velvetspin.io" }];
+export const LEITORES_PLANILHAR = /* @__PURE__ */ new Set(["stake", "duel", "augebet", "jogai", "1win", "oddsturbo", "velvetspin", "golazo"]);
+export const LEITOR_DO_SITE = [{ leitor: "stake", nome: "Stake", site: /(^|\.)stake\./i, exemplo: "stake.com" }, { leitor: "duel", nome: "Duel", site: /(^|\.)duel\.[a-z]+$/i, exemplo: "duel.com" }, { leitor: "1win", nome: "1win", site: /^(www\.)?1w[a-z0-9-]*\./i, exemplo: "1win.com" }, { leitor: "roobet", nome: "Roobet", site: /(^|\.)roobet\.[a-z]+$/i, exemplo: "roobet.com" }, { leitor: "augebet", nome: "Augebet", site: /(^|\.)auge\.bet$/i, exemplo: "auge.bet" }, { leitor: "jogai", nome: "Jogai", site: /(^|\.)jogai\.bet$/i, exemplo: "jogai.bet" }, { leitor: "p2p", nome: "P2P", site: /(^|\.)p2p\.me$/i, exemplo: "p2p.me" }, { leitor: "oddsturbo", nome: "OddsTurbo", site: /(^|\.)oddsturbo\.com$/i, exemplo: "oddsturbo.com" }, { leitor: "velvetspin", nome: "Velvetspin", site: /(^|\.)velvetspin\.[a-z]+$/i, exemplo: "velvetspin.io" }, { leitor: "golazo", nome: "Golazo44", site: /(^|\.)golazo44\.com$/i, exemplo: "golazo44.com" }];
 export function leitorDoSite(url) {
   const h = hostDe(url);
   return h ? LEITOR_DO_SITE.find((x) => x.site.test(h))?.leitor ?? null : null;
@@ -1166,6 +1196,7 @@ export function paginasParaPlanilhar(paginas, casas) {
     }
     if (/(^|\.)duel\./i.test(u.hostname)) return ehMyBetsDuel(p.url);
     if (/(^|\.)stake\./i.test(u.hostname)) return /\/my-bets(\/|$)/i.test(u.pathname);
+    if (/(^|\.)golazo44\.com$/i.test(u.hostname)) return /\/my-bets\/active-wagers\/?$/i.test(u.pathname);
     return true;
   });
 }
@@ -1182,6 +1213,7 @@ export function paginaDeApostas(url) {
     const u = new URL(url);
     if (/(^|\.)stake\./i.test(u.hostname)) return `${u.origin}/my-bets/sports`;
     if (/(^|\.)duel\./i.test(u.hostname)) return `${u.origin}/sports?bt-path=/bets`;
+    if (/(^|\.)golazo44\.com$/i.test(u.hostname)) return `${u.origin}/my-bets/active-wagers`;
   } catch {
   }
   return null;
@@ -1190,7 +1222,7 @@ export function faltaParaPlanilhar(paginas, casas) {
   const ativas = (casas ?? []).filter((c) => !c.arquivada);
   if (!ativas.length) return "Nenhuma casa adicionada ainda: abra Minhas apostas da casa, logado, e toque em Adicionar casa.";
   const linhas = linhasFaltaPlanilhar(paginas, ativas, casas);
-  return linhas.length ? `O Planilhar não achou página de apostas para ler. ${linhas.join(" · ")}.` : "Nenhuma das suas casas vai para o Planilhar (vão: Stake, Duel, 1win, Augebet, Jogai, OddsTurbo e Velvetspin).";
+  return linhas.length ? `O Planilhar não achou página de apostas para ler. ${linhas.join(" · ")}.` : "Nenhuma das suas casas vai para o Planilhar (vão: Stake, Duel, 1win, Augebet, Jogai, OddsTurbo, Velvetspin e Golazo44).";
 }
 export function faltaParcialPlanilhar(paginas, casas, ler) {
   const entram = new Set((ler ?? []).map((p) => p?.casaId).filter(Boolean));
@@ -1209,6 +1241,10 @@ function linhasFaltaPlanilhar(paginas, ativas, casas, { semDesligadas = false } 
       continue;
     }
     const leitor = LEITORES_PLANILHAR.has(c.leitor) ? c.leitor : daCasa.map((p) => leitorDoSite(p.url)).find(Boolean);
+    if (!leitor && !c.leitor && c.incluirNoAtualizar) {
+      linhas.push(`${c.nome}: ainda não leio as apostas de ${[...new Set(daCasa.map((p) => hostDe(p.url)).filter(Boolean))].join(", ")} (falta o leitor deste site; lance à mão)`);
+      continue;
+    }
     if (!LEITORES_PLANILHAR.has(leitor)) continue;
     if (!c.incluirNoAtualizar) {
       if (!semDesligadas) linhas.push(`${c.nome}: está desligada (ligue a chave da casa na janela da extensão)`);
@@ -1382,6 +1418,31 @@ export function marcadasComPlanilhas(lista, marcadas, desmarcadas) {
   const ef = { ...marcadas ?? {} };
   for (const i of lista?.itens ?? []) if (i.planilha && fora.has(i.planilha.id)) ef[i.chave] = false;
   return ef;
+}
+export function casasNaoLidasPlan(paginas) {
+  const nomes = [];
+  for (const p of Array.isArray(paginas) ? paginas : []) {
+    if (!p || p.fonte === "prostake" || p.soAmostra || !p.problema || String(p.texto ?? "").length) continue;
+    let host = "";
+    try {
+      host = new URL(p.url).hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+    }
+    const base = host.split(".")[0];
+    const nome = base ? base[0].toUpperCase() + base.slice(1) : String(p.titulo || "casa");
+    if (!nomes.includes(nome)) nomes.push(nome);
+  }
+  return nomes;
+}
+const listaE = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l.at(-1)}` : l[0] ?? "";
+export function avisoCasasNaoLidasPlan(nomes) {
+  if (!nomes?.length) return null;
+  const um = nomes.length === 1;
+  return { titulo: `${listaE(nomes)} NÃO ${um ? "foi lida" : "foram lidas"}`, detalhe: `Uma página de apostas não foi lida: as apostas ${um ? `da ${nomes[0]}` : `de ${listaE(nomes)}`} podem estar faltando nesta lista. Abra ${um ? `a ${nomes[0]}` : "essas casas"} no navegador, confira se está logado e se a página de apostas abre, e clique em Planilhar de novo.` };
+}
+export function botaoComCasasNaoLidas(botao, nomes) {
+  if (!nomes?.length || !/^Gravar/.test(String(botao))) return botao;
+  return `${botao} (sem ${nomes.length === 1 ? `a ${nomes[0]}` : listaE(nomes)})`;
 }
 export function totaisPorCasaPlan(itens, marcas) {
   const m = /* @__PURE__ */ new Map();
@@ -1689,6 +1750,36 @@ export function linhasProstake(relatorio) {
     const erro = !p.bateu && (dif == null || Math.abs(dif) >= 0.01);
     return { casa: `ProStake ${p.planilha?.nome ?? ""}`.trim(), texto: `${txt}${p.itens?.length ? ` · ${p.itens.length} aposta(s) para conferir na extensão (Lucro)` : ""}${fora}`, erro, aviso: !erro && !p.bateu };
   });
+}
+export const PAINEL_SINAL_MS = 45e3;
+export const PLAN_PARADO_MS = 6e4;
+export const PLAN_TETO_MS = 15 * 6e4;
+export function prazoOffscreen(msg) {
+  if (msg?.tipo === "quadro-pedir") return Math.min(msg.pedido?.tipo === "gravar" ? 19e4 : 6e4, Math.max(500, Number(msg.ms) || 2e4)) + 1e4;
+  if (msg?.tipo === "quadro-abrir") return 45e3;
+  return 15e3;
+}
+export function planilharParado({ pedido, resumo, erro, rodando, agora } = {}) {
+  const chegou = resumo?.planilhador === pedido?.id;
+  if (!pedido?.id || chegou && resumo.prostake !== "lendo") return null;
+  if (erro?.id === pedido.id) return `A leitura parou: ${String(erro.erro ?? "erro sem descrição").slice(0, 300)}`;
+  if (agora - (Number(pedido.em) || 0) > PLAN_TETO_MS) return "A leitura passou de 15 min sem terminar: feche este painel e clique de novo (se repetir, me avise).";
+  if (rodando === false && agora - (Number(pedido.em) || 0) > PLAN_PARADO_MS) return chegou ? "A leitura do ProStake não chegou ao painel (as casas foram lidas). Clique de novo para ler." : "A leitura parou sem terminar (a extensão foi reiniciada pelo navegador ou deu erro). Clique de novo para ler.";
+  return null;
+}
+export function painelPlanilhadorOcupado({ vista, pedido, pronto, lendo, carregando, erro } = {}) {
+  if (!vista || !pedido || erro) return { ocupado: false, fase: null };
+  if (!pronto) return { ocupado: true, fase: lendo ? "lendo" : "prostake" };
+  if (carregando) return { ocupado: true, fase: "prostake" };
+  return { ocupado: false, fase: null };
+}
+export function sinalPainelPlanilhador(ocupado, pedido, fase, agora) {
+  if (!ocupado || !pedido) return null;
+  return { id: pedido.id, botao: pedido.botao, fase, ate: agora + PAINEL_SINAL_MS };
+}
+export function extensaoTrabalhando(progresso, sinal, agora) {
+  if (progresso?.rodando) return true;
+  return !!sinal && Number.isFinite(Number(sinal.ate)) && Number(sinal.ate) > agora;
 }
 export function fraseCalma({ botao, fase, parando } = {}) {
   if (parando) return "Parando";

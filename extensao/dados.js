@@ -44,7 +44,7 @@ function cartaoEntrada(item, casas) {
 }
 async function baixarCopia() {
   const copia = await api("/api/amigos/copia");
-  const local = await chrome.storage.local.get(["paginas", "sites", "opcoes", "amigosPronto", "amigosPasso", "amigosPlanilhas", "amigosOutro", "planilhasDesmarcadas", "ignorados", "ignoradasPlanilha", "planForaOk"]);
+  const local = await chrome.storage.local.get(["paginas", "sites", "opcoes", "amigosPronto", "amigosPasso", "amigosPlanilhas", "amigosOutro", "planilhasDesmarcadas", "ignorados", "ignoradasPlanilha", "planForaOk", "diario"]);
   const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ ...copia, local })], { type: "application/json" })), download: `banca-copia-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3e4);
@@ -80,7 +80,7 @@ async function restaurar(arquivo) {
   const frases = (x) => Array.isArray(x) ? x.filter((v) => typeof v === "string") : [];
   await chrome.storage.session.clear();
   await chrome.storage.local.clear();
-  await chrome.storage.local.set({ paginas, sites: textos(l.sites), opcoes, amigosPronto: true, amigosPlanilhas: planilhas, planilhasDesmarcadas: frases(l.planilhasDesmarcadas), ignorados: frases(l.ignorados), ignoradasPlanilha: l.ignoradasPlanilha && typeof l.ignoradasPlanilha === "object" && !Array.isArray(l.ignoradasPlanilha) ? l.ignoradasPlanilha : {}, planForaOk: frases(l.planForaOk), copiaArquivo: { nome: "banca-copia.json" } });
+  await chrome.storage.local.set({ paginas, sites: textos(l.sites), opcoes, amigosPronto: true, amigosPlanilhas: planilhas, planilhasDesmarcadas: frases(l.planilhasDesmarcadas), ignorados: frases(l.ignorados), ignoradasPlanilha: l.ignoradasPlanilha && typeof l.ignoradasPlanilha === "object" && !Array.isArray(l.ignoradasPlanilha) ? l.ignoradasPlanilha : {}, planForaOk: frases(l.planForaOk), ...l.diario && typeof l.diario === "object" && !Array.isArray(l.diario) ? { diario: l.diario } : {}, copiaArquivo: { nome: "banca-copia.json" } });
   const origens = [.../* @__PURE__ */ new Set([...paginas.map((p) => `${new URL(p.url).origin}/*`), ...opcoes.prostake ? ["https://prostakemanager.com/*"] : []])];
   recado = "Cópia restaurada.";
   pedirPermissoes = origens.length ? origens : null;
